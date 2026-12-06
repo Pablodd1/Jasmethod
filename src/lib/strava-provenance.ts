@@ -28,9 +28,9 @@ export interface ProvenanceFields {
   originalSource?: string | null;
 }
 
-/** Sources written by JMM's own importers whose origin is the athlete's own file/entry or a non-Strava API. */
+/** Sources written by JMM's own writers for coach-authored plans, athlete entries, files and non-Strava APIs. */
 const DIRECT_NON_STRAVA = new Set([
-  "manual", "plan", "starter", "starter-rest", "garmin", "coros", "apple", "apple_health", "whoop", "oura", "tcx", "fit", "garmin_csv", "file", "jmm", "app",
+  "manual", "plan", "admin", "starter", "starter-rest", "garmin", "coros", "apple", "apple_health", "whoop", "oura", "tcx", "fit", "garmin_csv", "file", "jmm", "app",
 ]);
 /** Same upstream whitelist as intervals-ingest.ts. Kept here so the two cannot silently drift (test asserts equality). */
 // Garmin -> Intervals permission does not establish onward rights for JMM.

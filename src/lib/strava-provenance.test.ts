@@ -11,6 +11,7 @@ test("direct Strava rows are restricted by source, external id prefix or origina
   assert.equal(provenanceOf({ source: "strava" }), "strava");
   assert.equal(provenanceOf({ source: "Strava " }), "strava");
   assert.equal(provenanceOf({ source: "manual", externalId: "strava:123" }), "strava");
+  assert.equal(provenanceOf({ source: "admin", externalId: "strava:123" }), "strava");
   assert.equal(provenanceOf({ source: "garmin", originalSource: "STRAVA" }), "strava");
 });
 
@@ -43,8 +44,8 @@ test("verified JMM starter sources are allowed but never override an upstream St
   }
 });
 
-test("the athlete's own entries and file imports are eligible", () => {
-  for (const source of ["manual", "garmin", "coros", "apple", "whoop", "fit", "tcx"]) assert.equal(provenanceOf({ source }), "allowed", source);
+test("coach-authored sessions, athlete entries, and direct imports are eligible", () => {
+  for (const source of ["manual", "admin", "garmin", "coros", "apple", "whoop", "fit", "tcx"]) assert.equal(provenanceOf({ source }), "allowed", source);
 });
 
 test("words that merely contain 'strava' fragments are not mistaken for it, and 'strava' alone is", () => {

@@ -376,7 +376,7 @@ function AddForm({
           {TYPES.map((s) => <option key={s}>{s}</option>)}
         </select>
         <select className="input !py-1 text-xs" value={zone} onChange={(e) => setZone(e.target.value)}>
-          {ZONES.map((s) => <option key={s}>{s.toUpperCase()}</option>)}
+          {ZONES.map((s) => <option key={s} value={s}>{s.toUpperCase()}</option>)}
         </select>
         <input className="input !py-1 text-xs" type="number" min={5} max={600} value={duration} onChange={(e) => setDuration(e.target.value)} placeholder="min" />
       </div>
@@ -415,7 +415,7 @@ function EditForm({
       <input className="input !py-1 text-xs" value={title} onChange={(e) => setTitle(e.target.value)} />
       <div className="grid grid-cols-2 gap-1">
         <select className="input !py-1 text-xs" value={zone} onChange={(e) => setZone(e.target.value)}>
-          {ZONES.map((s) => <option key={s}>{s.toUpperCase()}</option>)}
+          {ZONES.map((s) => <option key={s} value={s}>{s.toUpperCase()}</option>)}
         </select>
         <input className="input !py-1 text-xs" type="number" min={0} max={600} value={duration} onChange={(e) => setDuration(e.target.value)} />
       </div>
