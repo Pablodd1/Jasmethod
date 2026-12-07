@@ -15,6 +15,13 @@
 2. Test local midnight, DST, missed jobs and idempotency. At 17:59 no advance email; after 18:00 only the next local day; 03:59 no routine Telegram/calendar morning publication; at 04:00 only the current local day. Existing telemetry is not evidence the new schedule ran. Keep early publication distinct from readiness refresh: label data pending or stale and update after fresh check-in/approval without sending a second routine email.
 3. Verify one actual private receipt per enabled channel and same-ID Google Calendar transitions, then confirm the approved FIT on a compatible Garmin. No production egress in CI. This draft starts with shared safe text preview in Telegram and no phantom Busy/reminders for held/untimed events; a disabled-by-default evening email pilot (`ENABLE_JMM_EVENING_WORKOUT_PREVIEW`) also separates tomorrow’s preview from routine same-day email. Morning scheduling, the full briefing/graphics rollout, and provider receipt checks are not shipped by these changes.
 
+## #JASMM workout acceptance for Nolio
+
+- Prefix workouts published from JMM to Nolio with `#JASMM`. Match the athlete and the existing session before revising it in place.
+- Check each executable endurance step for an athlete-specific structured pace, power, or heart-rate zone target, including warm-up, recoveries, and cooldown. Escalate a missing reference for coach review. Never copy another athlete's targets.
+- For distance workouts, include the whole-session distance and an estimated duration based on authored steps and available pace or speed. Keep distance endpoints intact for the watch. Do not use the length of one rep as the workout total.
+- In coach notes, explain what the prescribed effort is for and how to follow the current block and its target on Nolio or the watch. Read back the saved structure and totals. Record Garmin delivery and alerts separately.
+
 ## Garmin step-transition and audio acceptance
 
 - **Use the production-intended route:** JMM approved structured workout → Nolio athlete calendar (actual intervals, not a description block) → Garmin Connect → the intended device's active Workout mode. The source file, provider acceptance, Garmin workout detail, and active-device observations are separate checkpoints. Record date, workout revision, provider workout ID where available, sport, ordered durations and target ranges. A manually copied FIT or a title in the calendar does not pass the JMM-to-Nolio check.
