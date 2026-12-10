@@ -17,6 +17,9 @@ export async function processSyncJob(job: { userId:string;kind:string;payload:st
     if(!['oura','whoop','strava','google_cal','intervals'].includes(payload.provider)) throw new Error('Unsupported provider');
     const result=await syncUserConnectors(job.userId,payload.provider);
     if(result.results.some(r=>!r.ok)) throw Object.assign(new Error('Provider reconciliation failed'),{retryAfterMs:Math.max(0,...result.results.filter(r=>!r.ok).map(r=>r.retryAfterMs||0))});
+  } else if(job.kind==='nolio_revision') {
+    const { reconcileNolioRevision } = await import("./nolio-publish");
+    await reconcileNolioRevision(job.userId, payload.workoutId, payload.revision);
   } else if(job.kind==='intervals') {
     const {processIntervalsEvent}=await import('./intervals-ingest');
     await processIntervalsEvent(job.userId,payload);
@@ -29,7 +32,7 @@ export async function processSyncJob(job: { userId:string;kind:string;payload:st
 // Injection is only a test seam; the HTTP endpoint always uses the real processor.
 export async function runSyncJobs(limit=4, process=processSyncJob) {
   const now=new Date();
-  const kind={in:['sync','strava','whoop','intervals']};
+  const kind={in:['sync','strava','whoop','intervals','nolio_revision']};
   await prisma.syncJob.updateMany({where:{kind,status:'running',leasedUntil:{lt:now},attempts:{lt:5}},data:{status:'pending',leaseToken:null,leasedUntil:null}});
   await prisma.syncJob.updateMany({where:{kind,status:'running',leasedUntil:{lt:now},attempts:{gte:5}},data:{status:'failed',leaseToken:null,leasedUntil:null,lastError:'Repeated interrupted processing; operator review required.'}});
   const jobs=await prisma.syncJob.findMany({where:{kind,status:'pending',availableAt:{lte:now}},orderBy:{availableAt:'asc'},take:Math.max(1,Math.min(20,limit))});

@@ -47,6 +47,16 @@ async function run(req: Request, markApproved: boolean) {
       const changed = await db.workout.updateMany({ where: { ...unchanged, approved: false }, data: { approved: true } });
       if (!changed.count && !await db.workout.findFirst({ where: { ...unchanged, approved: true } })) throw new ApiError("The workout changed. Refresh before approving.", 409);
       await db.auditLog.create({ data: { actorId: actor.id, subjectId: user.id, action: "workout.approved", entityId: workout.id, after: JSON.stringify({ revision: canonical.revision }) } });
+      const publishNew = !w.nolioRemoteId && await db.connector.findFirst({where:{
+        userId:user.id,provider:"nolio",status:"connected",nolioPublishing:{not:null},
+      },select:{id:true}});
+      if ((w.nolioRemoteId && w.nolioReceipt) || publishNew) {
+        const key = `nolio:${user.id}:${w.id}:${canonical.revision}`;
+        await db.syncJob.upsert({where:{dedupeKey:key},update:{},create:{
+          userId:user.id, kind:"nolio_revision", dedupeKey:key,
+          payload:JSON.stringify({workoutId:w.id, revision:canonical.revision}),
+        }});
+      }
       return changed;
     }, { isolationLevel: "Serializable" });
     await meterUsage(user.id, "fit_exports", 1);

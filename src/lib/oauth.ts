@@ -5,11 +5,13 @@ import { prisma } from "./db";
 import { encryptSecret } from "./crypto";
 import * as api from "./importers";
 import { createOAuthState } from "./oauth-state";
+import { nolioAuthUrl, nolioExchange } from "./nolio-oauth";
 import { appMutationOriginAllowed } from "./request-origin";
 import { intervalsAuthUrl, intervalsExchangeToken, intervalsOAuthConfigured, intervalsPilotAllows, IntervalsOAuthError } from "./intervals-oauth";
 import { stravaConnectorEnabled, STRAVA_DISABLED_MESSAGE } from "./capabilities";
 
 const providers = {
+  nolio: { env: "NOLIO", key: "nolio", auth: nolioAuthUrl, exchange: nolioExchange },
   intervals: { env: "INTERVALS", key: "intervals", auth: intervalsAuthUrl, exchange: intervalsExchangeToken },
   strava: {
     env: "STRAVA",
@@ -133,6 +135,8 @@ export async function authorize(req: Request, provider: string, options?: { mode
     return Response.json({ error: "Use the explicit smoke-test connection flow" }, { status: 400 });
   }
   const targetAthlete = params.get("athleteId");
+  if (provider === "nolio" && targetAthlete && targetAthlete !== user.id)
+    return Response.json({ error: "Each athlete must connect their own Nolio account." }, { status: 403 });
   if (provider === "intervals" && targetAthlete && targetAthlete !== user.id)
     return Response.json({ error: "Each athlete must authorize their own Intervals.icu account." }, { status: 403 });
   try {
@@ -238,7 +242,7 @@ export async function callback(req: Request, provider: string) {
     return redirect("authorization_declined");
   try {
     const { p, cfg } = config(provider, smoke);
-    const token: any = await p.exchange(cfg, code);
+    const token: any = p.key === "nolio" ? await nolioExchange(cfg, code, state) : await p.exchange(cfg, code);
     if (!token.access_token) throw new Error("No access token returned");
     if (smoke) {
       const scopes = typeof token.scope === "string" ? token.scope.split(/\s+/) : [];
@@ -271,6 +275,7 @@ export async function callback(req: Request, provider: string) {
         ? { refreshEnc: encryptSecret(token.refresh_token) }
         : {}),
       ...(p.key === "intervals" ? { refreshEnc: null, lastSyncAt: null, lastSyncCount: null, syncStartedAt: null } : {}),
+      ...(p.key === "nolio" && !token.refresh_token ? { refreshEnc: null } : {}),
       // Explicit WHOOP reauthorization also requests a fresh bounded history
       // import, including records an older workout window may have missed.
       ...(p.key === "whoop" ? { lastSyncAt: null, lastSyncCount: null, syncStartedAt: null } : {}),
@@ -284,13 +289,13 @@ export async function callback(req: Request, provider: string) {
       ...(externalRef ? { externalRef } : {}),
     };
     await prisma.$transaction(async tx => {
-    if (p.key === "intervals") {
+    if (p.key === "intervals" || p.key === "nolio") {
       const other = await tx.connector.findFirst({ where: { provider: p.key, externalRef,
         userId: { not: userId }, tokenEnc: { not: null } } });
-      if (other) throw new IntervalsOAuthError("provider_account_already_linked", "This Intervals.icu account is already connected to another athlete.", 409);
+      if (other) throw new IntervalsOAuthError("provider_account_already_linked", "This provider account is already connected to another athlete.", 409);
       const previous = await tx.connector.findUnique({ where: { userId_provider: { userId, provider: p.key } } });
       if (previous?.tokenEnc && previous.externalRef && previous.externalRef !== externalRef)
-        throw new IntervalsOAuthError("disconnect_previous_account", "Disconnect the previous Intervals.icu account before connecting a different one.", 409);
+        throw new IntervalsOAuthError("disconnect_previous_account", "Disconnect the previous account before connecting a different one.", 409);
     }
     await tx.connector.upsert({
       where: { userId_provider: { userId, provider: storedProvider } },
@@ -298,12 +303,12 @@ export async function callback(req: Request, provider: string) {
       update: data,
     });
 
-    if (!smoke) await tx.syncJob.create({data:{userId,kind:"sync",dedupeKey:`initial:${p.key}:${userId}:${state}`,payload:JSON.stringify({provider:p.key})}});
-    }, p.key === "intervals" ? { isolationLevel: "Serializable" } : undefined);
+    if (!smoke && p.key !== "nolio") await tx.syncJob.create({data:{userId,kind:"sync",dedupeKey:`initial:${p.key}:${userId}:${state}`,payload:JSON.stringify({provider:p.key})}});
+    }, ["intervals", "nolio"].includes(p.key) ? { isolationLevel: "Serializable" } : undefined);
 
     const okUrl = new URL(smoke ? `${base}/account/smoke-test` : returnUrl || `${base}/connectors`);
     okUrl.searchParams.set("ok", storedProvider);
-    if (!smoke) okUrl.searchParams.set("sync", "queued");
+    if (!smoke && p.key !== "nolio") okUrl.searchParams.set("sync", "queued");
     return NextResponse.redirect(okUrl.toString());
   } catch (e) {
     if (smoke) return redirect("connection_failed");

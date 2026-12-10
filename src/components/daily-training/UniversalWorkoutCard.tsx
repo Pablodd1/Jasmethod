@@ -11,6 +11,7 @@ import { timedWorkoutProgress } from "./timed-workout-progress";
 import { readinessReasonText } from "./readiness-copy";
 import type { CanonicalStep } from "@/lib/canonical-session";
 import { FitDownloadActions } from "./FitDownloadActions";
+import { NolioPublish } from "./NolioPublish";
 import { WorkoutEditor } from "./WorkoutEditor";
 import { IntervalCoachEditor } from "./IntervalCoachEditor";
 import { StructuredSportEditor } from "@/components/StructuredSportEditor";
@@ -643,6 +644,7 @@ export function ShareWorkout({ card }: { card: Card }) {
       >
         {es ? "Descargar vista previa para Nolio (JSON)" : "Download Nolio publishing preview (JSON)"}
       </a>}
+      {s.verdict === "ready" && <NolioPublish key={s.id+s.revision} id={s.id} revision={s.revision} athleteId={s.athleteId} es={es}/>}
       <a
         href={`/api/workout/card?id=${encodeURIComponent(s.id)}&athleteId=${encodeURIComponent(s.athleteId)}&revision=${s.revision}&format=png`}
       >
