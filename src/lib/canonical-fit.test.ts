@@ -85,6 +85,17 @@ test("FIT run pace bounds invert to speed, distance stays distance and lap stays
   assert.equal(lap.durationType, "open"); assert.equal(lap.durationValue, 0);
   assert.equal(c.exactTimeSeconds, null);
 });
+test("Distance steps estimate time from pace or speed and preserve authored estimates", () => {
+  const distance = { type: "distance", meters: 1600 };
+  const steps = normalizeSteps([
+    step({ seconds: undefined, endpoint: distance, target: { type: "pace", low: 240, high: 300 } }),
+    step({ seconds: 0, endpoint: distance, target: { type: "speed", low: 3, high: 5 } }),
+    step({ seconds: 450, endpoint: distance, target: { type: "pace", low: 240, high: 300 } }),
+    step({ seconds: undefined, endpoint: distance, target: { type: "heartRate", low: 140, high: 150 } }),
+  ], "run");
+  assert.deepEqual(steps.map((value) => value.seconds), [432, 400, 450, 0]);
+  assert.deepEqual(steps.map((value) => value.endpoint), Array(4).fill(distance));
+});
 test("FIT exact times, phases, notes and power raw fields use the shared FTP convention", () => {
   const c = make("bike", [step({ phase: "warmup", zone: "z1", seconds: 30 }), step({ zone: "z4", seconds: 90, note: "Stay seated", group: "Main" }), step({ phase: "cooldown", zone: "z1", seconds: 30 })], { ftp: 200 });
   const m = decode(c), steps = m.workoutStepMesgs;

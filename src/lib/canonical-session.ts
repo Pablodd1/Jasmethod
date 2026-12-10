@@ -159,9 +159,16 @@ export function normalizeSteps(input: unknown, sport: SessionSport, profile?: Ta
       if (endpoint.type === "time" && step.seconds != null && step.seconds !== endpoint.seconds) fail("Conflicting time endpoints.");
     } else if (step.reps != null) endpoint = { type: "reps", reps: integer(step.reps, 10000, "exercise reps") };
     else endpoint = { type: "time", seconds: finite(step.seconds, 0.001, 86400, "step seconds") };
-    // seconds is retained ONLY as an estimate for non-time steps, never encoded as duration.
-    const seconds = endpoint.type === "time" ? endpoint.seconds : step.seconds == null ? 0 : finite(step.seconds, 0, 86400, "duration estimate");
-    return { name: step.name, seconds, zone: step.zone, phase: step.phase, ...(step.note ? { note: step.note } : {}), ...(step.group ? { group: step.group } : {}), ...(endpoint.type === "reps" ? { reps: endpoint.reps } : {}), endpoint, target: resolveStepTarget(step as WorkoutStep, sport, profile) };
+    const target = resolveStepTarget(step as WorkoutStep, sport, profile);
+    // Distance estimates support display. The endpoint still controls execution and export.
+    let seconds = endpoint.type === "time" ? endpoint.seconds : step.seconds == null ? 0 : finite(step.seconds, 0, 86400, "duration estimate");
+    if (endpoint.type === "distance" && seconds === 0 && target.low != null && target.high != null) {
+      const midpoint = (target.low + target.high) / 2;
+      const estimate = target.type === "pace" ? endpoint.meters * midpoint / 1000
+        : target.type === "speed" ? endpoint.meters / midpoint : 0;
+      if (estimate <= 86400) seconds = Math.round(estimate);
+    }
+    return { name: step.name, seconds, zone: step.zone, phase: step.phase, ...(step.note ? { note: step.note } : {}), ...(step.group ? { group: step.group } : {}), ...(endpoint.type === "reps" ? { reps: endpoint.reps } : {}), endpoint, target };
   });
 }
 

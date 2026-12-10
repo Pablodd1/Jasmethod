@@ -103,12 +103,16 @@ export function WorkoutIntensityTimeline({ card }: { card: Card }) {
   const next = following && !progress.complete ? s.steps[displayed + 1] : undefined;
   const values = s.steps.map((st) => n(st, mode)),
     max = Math.max(1, ...values.filter((v): v is number => v !== null));
+  const hasEstimatedTimeline = !timed && s.steps.length > 0 && s.steps.every(
+    (step) => (step.endpoint.type === "time" || step.endpoint.type === "distance") && step.seconds > 0,
+  );
+  const scaleByDuration = timed || hasEstimatedTimeline;
   const width = 900,
     height = 190,
-    total = s.exactTimeSeconds || s.steps.length;
+    total = scaleByDuration ? s.steps.reduce((sum, step) => sum + step.seconds, 0) : s.steps.length;
   let x = 0;
   const bars = s.steps.map((st, i) => {
-    const w = (width * (timed ? st.seconds : 1)) / total,
+    const w = (width * (scaleByDuration ? st.seconds : 1)) / total,
       value = values[i];
     const h =
       value === null
@@ -133,12 +137,16 @@ export function WorkoutIntensityTimeline({ card }: { card: Card }) {
           ? es
             ? "Anchura = tiempo prescrito."
             : "Width = prescribed time."
-          : es
-            ? "Pasos de anchura igual: no representan tiempo estimado."
-            : "Equal-width steps: no estimated time is presented as exact."}{" "}
+          : hasEstimatedTimeline
+            ? es
+              ? "Anchura = tiempo estimado para los pasos por distancia."
+              : "Width uses estimated time for distance steps."
+            : es
+              ? "Los bloques de igual anchura indican el orden de los pasos."
+              : "Equal-width blocks show step order."}{" "}
         {es
-          ? "Altura = objetivo; no medición."
-          : "Height = target; not measured."}
+          ? "Lee de izquierda a derecha y sigue el objetivo del bloque actual."
+          : "Read left to right and follow the target on the current block."}
       </p>
       <div className="uwc-chart-scroll">
         <svg
