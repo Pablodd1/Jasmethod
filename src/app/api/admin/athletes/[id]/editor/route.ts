@@ -4,6 +4,7 @@ import { canCoach, canAccessAthlete, ApiError, errorResponse } from "@/lib/acces
 import { localDate, addDaysKey, dateKey } from "@/lib/dates";
 import { saveProfile, profileRevision } from "@/lib/profile-service";
 import { updateWorkout, workoutHasHistory, requireWorkoutRevision, validateWorkoutType } from "@/lib/workout-update";
+import { replaceSportStructure, validateStructurePrescription, StructureEditError } from "@/lib/sport-structure-edit";
 export const dynamic = "force-dynamic";
 
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -78,12 +79,25 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     if(body.intensity!=null&&!/^z[1-7]$/.test(body.intensity)) throw new ApiError("Invalid intensity");
     if(body.startTime!=null&&body.startTime!==""&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(body.startTime)) throw new ApiError("Invalid start time");
     if(day?.dayOff && body.sport!=="recovery") throw new ApiError("This is a rest day. Change the day setting before adding training.",409);
-    const w=await tx.workout.create({data:{userId:id,planDayId:day?.id??null,date:date!,startTime:body.startTime||null,sport:body.sport,title:body.title.trim(),type,durationMin:duration,intensity:body.intensity??null,planned:true,completed:false,source:"admin",notes:body.notes==null?null:String(body.notes).slice(0,4000)}});
+    let prescription: string | undefined;
+    if (body.sportStructure !== undefined) {
+      if (!body.sportStructure || JSON.stringify(body.sportStructure).length > 64000)
+        throw new ApiError("Supply a structured workout up to 64 KB.");
+      const base = { sport: body.sport, durationMin: duration, verdict: "planned", steps: [] };
+      const planned = replaceSportStructure(JSON.stringify(base), body.sport, body.sportStructure);
+      validateStructurePrescription(planned, {
+        athleteId: id, workoutId: "new-workout", sport: body.sport,
+        title: body.title.trim(), dateLocal: String(body.date), timezone: athlete.timezone,
+      });
+      prescription = JSON.stringify(planned);
+    }
+    const w=await tx.workout.create({data:{userId:id,planDayId:day?.id??null,date:date!,startTime:body.startTime||null,sport:body.sport,title:body.title.trim(),type,durationMin:duration,intensity:body.intensity??null,planned:true,completed:false,source:"admin",prescription,notes:body.notes==null?null:String(body.notes).slice(0,4000)}});
     await audit(w.id,null,w);
     return {ok:true,workout:w};
   },{isolationLevel:"Serializable"});
   return Response.json(result);
  } catch(e:any) {
+  if (e instanceof StructureEditError) return errorResponse(new ApiError(e.message, e.status));
   if(e.code==="P2034") return errorResponse(new ApiError("Another edit was saved. Reload and retry.",409));
   return errorResponse(e);
  }

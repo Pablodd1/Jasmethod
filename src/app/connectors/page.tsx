@@ -538,7 +538,7 @@ export default function ConnectorsPage() {
             // delayed (no sync in 26h) or reconnect advised; red = error;
             // grey = disconnected. Users never see token terminology.
             const lastSync = p.lastSyncAt ? new Date(p.lastSyncAt).getTime() : 0;
-            const stale = connected && Date.now() - lastSync > 26 * 3600000;
+            const stale = connected && p.id !== "nolio" && Date.now() - lastSync > 26 * 3600000;
             const needsReconnect =
               p.status === "error" && /reconnect|expired|authorization/i.test(p.lastError || "");
             const chip = !connected && p.status !== "error"
@@ -627,6 +627,13 @@ export default function ConnectorsPage() {
                 <div className="mt-4">
                   {p.id === "intervals" && <IntervalsGarminHelp lang={lang} configured={p.configured === true} />}
                   {p.id === "intervals" && p.status === "connected" && <IntervalsPreferences lang={lang} />}
+                  {p.id === "nolio" && connected && <button type="button" className="btn-secondary" onClick={async () => {
+                    try {
+                      const r = await fetch("/api/workout/nolio",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"pause"})});
+                      if (!r.ok) throw new Error();
+                      setMsg(lang === "es" ? "Publicación automática en pausa." : "Automatic Nolio publishing paused.");
+                    } catch { setErr(lang === "es" ? "No se pudo pausar la publicación." : "Unable to pause publishing."); }
+                  }}>{lang === "es" ? "Pausar publicación automática" : "Pause automatic publishing"}</button>}
                   {p.method === "oauth" &&
                     (p.configured ? (
                       <a

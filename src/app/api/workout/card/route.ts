@@ -13,6 +13,7 @@ import { dateKey } from "@/lib/dates";
 import { SessionResolutionError } from "@/lib/canonical-session";
 import { StructureEditError } from "@/lib/sport-structure-edit";
 import { hasDoubleDayMetadata } from "@/lib/double-day";
+import { nolioWorkoutPreview } from "@/lib/nolio-workout-preview";
 
 function failure(error: unknown) {
   if (
@@ -68,6 +69,12 @@ export async function GET(req: Request) {
       "X-Content-Type-Options": "nosniff",
     };
     const format = query.get("format");
+    if (format === "nolio-preview") {
+      if (!revision) throw new ApiError("Reload the current workout before exporting.", 409);
+      return Response.json(nolioWorkoutPreview(card, resolved.workout.startTime), {
+        headers: { ...headers, "Content-Disposition": "attachment; filename=jmm-nolio-preview.json" },
+      });
+    }
     if (format === "png")
       return new Response(new Uint8Array(renderUniversalWorkoutPng(card)), {
         headers: {

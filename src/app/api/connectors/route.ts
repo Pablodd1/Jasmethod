@@ -21,6 +21,10 @@ export async function GET() {
   });
   const configs = [
     {
+      id: "nolio", name: "Nolio", env: "NOLIO",
+      description: "Link your own Nolio calendar for structured workout publishing.",
+    },
+    {
       id: "strava",
       name: "Strava",
       env: "STRAVA",
@@ -65,7 +69,7 @@ export async function GET() {
       connectUrl: configured
         ? `/api/connectors/${p.path || p.id}/authorize`
         : null,
-      capabilities: { imports: p.id !== "strava" || stravaConnectorEnabled(), publishesStructuredWorkouts: false, automaticDeviceDelivery: false },
+      capabilities: { imports: p.id !== "nolio" && (p.id !== "strava" || stravaConnectorEnabled()), publishesStructuredWorkouts: p.id === "nolio" && configured, automaticDeviceDelivery: false },
       status:
         connectors.find((c) => c.provider === p.id)?.status || "disconnected",
     };

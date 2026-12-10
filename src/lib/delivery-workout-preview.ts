@@ -6,28 +6,48 @@ export type DeliveryWorkoutPreview = { heading: string; summary: string; caution
 
 /** Share only validated, read-only blocks. Never include stored names, notes,
  * actuals, health reasons, or numeric targets derived from athlete records. */
-export function plannedWorkoutDeliverySteps(
+function plannedDeliverySession(
  workout: { planned?: boolean; completed?: boolean; feedbackStatus?: string | null; prescription?: unknown } | null,
- athleteId: string, timezone: string, language: string,
-): string[] {
- if (!workout?.planned || workout.completed || workout.feedbackStatus) return [];
+ athleteId: string, timezone: string,
+) {
+ if (!workout?.planned || workout.completed || workout.feedbackStatus) return null;
  let plannedWorkout;
  // Daily adaptations may encode a readiness decision. Publish only a
  // snapshot explicitly marked as planned, never the adapted prescription.
  try {
    const stored = typeof workout.prescription === 'string' ? JSON.parse(workout.prescription) : workout.prescription;
    const planned = stored?.savedPlan?.verdict === 'planned' ? stored.savedPlan : stored;
-   if (planned?.verdict !== 'planned' || !Number.isFinite(planned.durationMin)) return [];
+   if (planned?.verdict !== 'planned' || !Number.isFinite(planned.durationMin)) return null;
    plannedWorkout = { ...workout, durationMin: planned.durationMin, prescription: planned };
- } catch { return []; }
+ } catch { return null; }
  const preview = savedWorkoutPreview(plannedWorkout, athleteId, timezone);
- if (!preview.available || !preview.session) return [];
+ return preview.available ? preview.session : null;
+}
+
+export function plannedWorkoutDeliverySteps(
+ workout: Parameters<typeof plannedDeliverySession>[0],
+ athleteId: string, timezone: string, language: string,
+): string[] {
+ const session = plannedDeliverySession(workout, athleteId, timezone);
+ if (!session) return [];
  const es = language === 'es';
  const phases = es
    ? { warmup: 'Calentamiento', active: 'Trabajo principal', recovery: 'Recuperación', cooldown: 'Vuelta a la calma' }
    : { warmup: 'Warm-up', active: 'Main set', recovery: 'Recovery', cooldown: 'Cool-down' };
- return preview.session.steps.map((step, index) =>
+ return session.steps.map((step, index) =>
    `${index + 1}. ${phases[step.phase]} · ${stepEndpointLabel(step, es ? 'es' : 'en')} · ${step.zone.toUpperCase()}`);
+}
+
+export function savedPlanEmailPreview(
+ workout: Parameters<typeof deliveryWorkoutPreview>[0] & NonNullable<Parameters<typeof plannedDeliverySession>[0]>,
+ athleteId: string, context: Parameters<typeof deliveryWorkoutPreview>[1], now: Date,
+) {
+ const session = plannedDeliverySession(workout, athleteId, context.timezone);
+ if (session && session.dateLocal !== context.dateLocal) return null;
+ return deliveryWorkoutPreview(session ? {
+   ...workout, sport: session.sport, durationMin: session.durationMin,
+   type: session.sport === workout.sport ? workout.type : undefined,
+ } : workout, context, now);
 }
 /** Whitelisted schedule metadata only. A preview carries no executable steps,
  * targets, nutrition, health reasons, arbitrary title/notes or device claims. */

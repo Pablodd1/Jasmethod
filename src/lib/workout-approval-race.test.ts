@@ -23,6 +23,7 @@ function fixture(options:{beforeTransaction?:(row:any)=>void;beforeWrite?:(row:a
   const revision=snapshot().revision;
   class ApiError extends Error {constructor(message:string,public status=400){super(message);}}
   const db={
+    connector:{findFirst:async()=>null},
     workout:{
       updateMany:async({where,data}:any)=>{options.beforeWrite?.(row);if(!matches(row,where))return{count:0};Object.assign(row,data);state.writes++;return{count:1};},
       findFirst:async({where}:any)=>{state.reads++;options.beforeReplay?.(row);return matches(row,where)?structuredClone(row):null;},
