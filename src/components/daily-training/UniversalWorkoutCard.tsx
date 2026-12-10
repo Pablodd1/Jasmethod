@@ -638,6 +638,11 @@ export function ShareWorkout({ card }: { card: Card }) {
       <button onClick={() => window.print()}>
         {es ? "Imprimir / PDF" : "Print / PDF"}
       </button>
+      {s.verdict === "ready" && <a
+        href={`/api/workout/card?id=${encodeURIComponent(s.id)}&athleteId=${encodeURIComponent(s.athleteId)}&revision=${s.revision}&format=nolio-preview`}
+      >
+        {es ? "Descargar vista previa para Nolio (JSON)" : "Download Nolio publishing preview (JSON)"}
+      </a>}
       <a
         href={`/api/workout/card?id=${encodeURIComponent(s.id)}&athleteId=${encodeURIComponent(s.athleteId)}&revision=${s.revision}&format=png`}
       >

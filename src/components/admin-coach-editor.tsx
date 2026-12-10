@@ -365,6 +365,17 @@ function AddForm({
   const [type, setType] = useState("endurance");
   const [zone, setZone] = useState("z2");
   const [duration, setDuration] = useState("45");
+  const [structure, setStructure] = useState("");
+  const [structureError, setStructureError] = useState("");
+  function add() {
+    let sportStructure: unknown;
+    if (structure.trim()) {
+      try { sportStructure = JSON.parse(structure); }
+      catch { setStructureError("Check the structured workout JSON before saving."); return; }
+    }
+    setStructureError("");
+    onAdd({ title: title.trim(), sport, type, intensity: zone, durationMin: Number(duration), sportStructure });
+  }
   return (
     <div className="rounded-lg border border-ocean-300 bg-white p-2 space-y-1.5 mb-2">
       <input className="input !py-1 text-xs" placeholder="Title" value={title} onChange={(e) => setTitle(e.target.value)} />
@@ -384,13 +395,21 @@ function AddForm({
         <button
           className="btn-primary flex-1 justify-center !py-1 text-xs"
           disabled={busy || !title.trim()}
-          onClick={() => onAdd({ title: title.trim(), sport, type, intensity: zone, durationMin: Number(duration) })}
+          onClick={add}
         >
           <Plus className="w-3 h-3" /> Add
         </button>
         <button className="btn-secondary !py-1 text-xs" onClick={onCancel}>✕</button>
       </div>
       <div className="text-[9px] text-slate-400">{date}</div>
+      <details>
+        <summary>Structured workout</summary>
+        <label>JMM sport structure (JSON)
+          <textarea className="input text-xs" value={structure} maxLength={64000}
+            onChange={event => { setStructure(event.target.value); setStructureError(""); }} />
+        </label>
+        {structureError && <p role="alert">{structureError}</p>}
+      </details>
     </div>
   );
 }
