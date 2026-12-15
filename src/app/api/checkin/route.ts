@@ -1,3 +1,4 @@
+import { OPEN_TARGET_RPE } from "@/lib/zone-factors";
 import { deviceCheckinEvidence, verifiedDeviceReview, deviceReviewRequiresManual } from "@/lib/device-checkin";
 import { isStarterSession, starterRestriction } from "@/lib/starter-session";
 import { isUnperformedSupersededWorkout } from "@/lib/superseded-workout";
@@ -514,6 +515,7 @@ export async function POST(req: Request) {
           : priorPrescription?.verdict === "planned" ? priorPrescription : null;
         const savedPlan = originalStructure ? {
           verdict: "planned",
+          ...(originalStructure.reviewedImport === true && {reviewedImport:true}),
           title: originalStructure.title,
           sport: originalStructure.sport,
           durationMin: originalStructure.durationMin,
@@ -521,7 +523,7 @@ export async function POST(req: Request) {
           sportStructure: originalStructure.sportStructure,
         } : null;
         const priorStructure = priorPrescription?.sportStructure !== undefined;
-        const performance = adaptation.performance && effective === adaptation && remaining > 0 && !priorStructure && !base.protocol && !isStarterSession(w)
+        const performance = !savedPlan?.reviewedImport && adaptation.performance && effective === adaptation && remaining > 0 && !priorStructure && !base.protocol && !isStarterSession(w)
           ? { decision: adaptation.performance, stimulus: selectStimulus({ planned: { sport: base.sport, type: base.type, intensity: base.intensity, durationMin: base.durationMin }, decision: adaptation.performance, availMin: Math.floor(remaining), availableSports, spacingH, raceBuild: profile?.goal === "hyrox", plan: planContextFor(base.coaching?.phase, adaptation.performance.load.chronic28) }) }
           : undefined;
         const p = preserveSportStructure(w, prescribeToday({
@@ -541,6 +543,27 @@ export async function POST(req: Request) {
           timeBudgetMin: Number.isFinite(remaining) ? remaining : undefined,
         }));
         p.scaled.originalMin = base.durationMin;
+        if (savedPlan?.reviewedImport) {
+          const fits = effective.verdict === "full" && p.verdict === "full" &&
+            p.durationMin >= savedPlan.durationMin && remaining >= savedPlan.durationMin &&
+            Number(effective.intensityCap.slice(1)) >= Number(base.intensity.slice(1)) &&
+            Number(p.intensity.slice(1)) >= Number(base.intensity.slice(1));
+          if (fits) {
+            Object.assign(p,{title:base.title,type:base.type,intensity:base.intensity,
+              durationMin:savedPlan.durationMin,steps:savedPlan.steps,reviewedImport:true});
+            const instructions=(phase:string)=>savedPlan.steps.filter((s:{phase:string})=>s.phase===phase||(phase==="active"&&s.phase==="recovery"))
+              .map((s:{name:string;seconds:number;zone:string})=>s.name+" · "+s.seconds+" s · RPE "+OPEN_TARGET_RPE[Number(s.zone.slice(1))]).join(" / ");
+            p.detail={wu:instructions("warmup"),main:instructions("active"),cd:instructions("cooldown"),breathing:"",study:""};
+            p.targets={rpe:OPEN_TARGET_RPE[Number(base.intensity.slice(1))]};
+            p.sources=[];
+            delete p.sportStructure;
+          } else {
+            const why="The reviewed provider session needs a coach decision under the current limits.";
+            Object.assign(p,{title:base.title,verdict:"rest",type:"recovery",intensity:"z1",durationMin:0,steps:[],why,structureReviewRequired:why,
+              targets:{rpe:0},sources:[],detail:{wu:"",main:why,cd:"",breathing:"",study:""}});
+            delete p.sportStructure;
+          }
+        }
         p.scaled.factor = base.durationMin
           ? p.durationMin / base.durationMin
           : 0;

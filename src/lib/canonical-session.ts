@@ -3,7 +3,7 @@ import { environmentRevisionContext, type DailyEnvironmentAssessment } from "./d
 import { createHash } from "node:crypto";
 import { sessionPurposeTitle, sportConsistentTitle } from './session-purpose-title';
 import { sportHeartRateTarget } from "./sport-heart-rate";
-import { HR_ZONE_UPPER_FACTORS, POWER_ZONE_UPPER_FACTORS, SWIM_ZONE_MULT } from "./zone-factors";
+import { HR_ZONE_UPPER_FACTORS, POWER_ZONE_UPPER_FACTORS, OPEN_TARGET_RPE, SWIM_ZONE_MULT } from "./zone-factors";
 export { HR_ZONE_UPPER_FACTORS, POWER_ZONE_UPPER_FACTORS } from "./zone-factors";
 import type { WorkoutStep } from "./prescription";
 import { normalizeSportStructure, sportStructureSteps, sportStepInstruction, SportStructureError, type SportStructure, type SportStepDetail, type SwimStroke } from "./sport-structure";
@@ -72,7 +72,7 @@ const paceText = (seconds: number) => `${Math.floor(Math.round(seconds) / 60)}:$
 
 export function resolveStepTarget(step: Pick<WorkoutStep, "zone" | "target">, sport: string, profile?: TargetProfile | null): ResolvedTarget {
   const z = Number(step.zone.slice(1));
-  const rpe = [0, 2, 3, 5, 7, 8, 9, 10][z];
+  const rpe = OPEN_TARGET_RPE[z];
   const explicit = step.target;
   const label = (type: ResolvedTarget["type"], low: number, high: number) => {
     if (type === "pace") {

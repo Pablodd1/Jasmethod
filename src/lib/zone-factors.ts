@@ -4,6 +4,8 @@
  * planned "Z4" and an analysed "Z4" mean the same thing. Anchors are the athlete's own FTP / lactate-threshold
  * heart rate; when an anchor is unknown, no zone is computed (never defaulted).
  */
+/** JMM effort labels for open targets. Index 0 is unused. */
+export const OPEN_TARGET_RPE:readonly number[] = [0, 2, 3, 5, 7, 8, 9, 10];
 export const POWER_ZONE_UPPER_FACTORS = [0, .55, .75, .9, 1.05, 1.2, 1.5, 1.5] as const;
 export const HR_ZONE_UPPER_FACTORS = [0, .8, .89, .94, 1, 1.05, 1.1, 1.1] as const;
 /** Existing five-band maximum-HR reference model; not measured individual domains. */
