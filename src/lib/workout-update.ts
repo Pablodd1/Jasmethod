@@ -227,6 +227,10 @@ export async function updateWorkout(
       (key === "date" ? data.date.getTime() !== existing.date.getTime() : data[key] !== existing[key as keyof typeof existing]));
     if (changesPlan && workoutHasHistory(existing))
       throw new ApiError("Recorded sessions and feedback cannot be rewritten. Record corrections as feedback instead.", 409);
+    if (changesPlan && existing.nolioRemoteId && !existing.nolioReceipt)
+      throw new ApiError("Review the linked provider plan before editing this imported session.",409);
+    if (changesPlan && existing.nolioReceipt && JSON.parse(existing.nolioReceipt).status !== "published")
+      throw new ApiError("Reconcile the outstanding Nolio submission before editing.",409);
     const prescriptionFields = [
       "title",
       "type",
@@ -282,7 +286,8 @@ export async function updateWorkout(
       }
       data.title = base.title;
       data.notes = base.description;
-      data.originalPlan = invalidateDoubleDay(JSON.stringify(base));
+      const prior=baseWorkout(existing);
+      data.originalPlan = invalidateDoubleDay(JSON.stringify({...base,initialPlan:prior.initialPlan??prior}));
       data.prescription = holdStructuredPlanEdit(existing.prescription, base.sport, base.title);
       data.approved = false;
     }

@@ -11,6 +11,7 @@ import { timedWorkoutProgress } from "./timed-workout-progress";
 import { readinessReasonText } from "./readiness-copy";
 import type { CanonicalStep } from "@/lib/canonical-session";
 import { FitDownloadActions } from "./FitDownloadActions";
+import { MovementFigure } from "@/components/daily-training/MovementFigure";
 import { NolioPublish } from "./NolioPublish";
 import { WorkoutEditor } from "./WorkoutEditor";
 import { IntervalCoachEditor } from "./IntervalCoachEditor";
@@ -206,6 +207,7 @@ export function WorkoutIntensityTimeline({ card }: { card: Card }) {
           <b>
             {displayed + 1}. {step.componentSport ? `${step.componentSport.toUpperCase()} · ` : ""}{step.name} · {endpointText(step, card.language)}
           </b>
+          {s.verdict==="ready"&&<MovementFigure step={step} es={es}/>}
           <p>{step.target.label}</p>
           <p>{step.target.label.includes("RPE") ? step.zone.toUpperCase() : `${stepExecutionGuide(step, s.sport, es).effort} · ${step.zone.toUpperCase()}`}</p>
           <p>{stepExecutionGuide(step, s.sport, es).phase}</p>
@@ -356,6 +358,7 @@ export function WorkoutIntervalDetails({ card }: { card: Card }) {
               <b>
                 {endpointText(step, card.language)} · {step.name}
               </b>
+              {card.session.verdict==="ready"&&<MovementFigure step={step} es={es}/>}
               <p>
                 {step.target.label}
               </p>
@@ -397,7 +400,7 @@ export function WorkoutIntervalDetails({ card }: { card: Card }) {
                   </details>
                 </>
               ) : (
-                <div className="uwc-execution-instructions">{additionalStepInstruction(card.content.steps[group.start] || "") && <p>{additionalStepInstruction(card.content.steps[group.start] || "")}</p>}{first.note && <p>{first.note}</p>}</div>
+                <div className="uwc-execution-instructions">{card.session.verdict==="ready"&&<MovementFigure step={first} es={es}/>}{additionalStepInstruction(card.content.steps[group.start] || "") && <p>{additionalStepInstruction(card.content.steps[group.start] || "")}</p>}{first.note && <p>{first.note}</p>}</div>
               )}
             </article>
           );
@@ -639,6 +642,7 @@ export function DeviceExportMenu({ card }: { card: Card }) {
   );
 }
 export function ShareWorkout({ card }: { card: Card }) {
+  const [approving,setApproving]=useState(false);
   const [message, setMessage] = useState(""),
     es = card.language === "es",
     s = card.session;
@@ -647,6 +651,18 @@ export function ShareWorkout({ card }: { card: Card }) {
       <button onClick={() => window.print()}>
         {es ? "Imprimir / PDF" : "Print / PDF"}
       </button>
+      {s.verdict==="ready"&&<button disabled={approving} type="button" onClick={async()=>{
+        if(!window.confirm(es?"¿Aprobar esta versión? Los canales autorizados pueden recibirla.":"Approve this revision? Authorized channels may receive it."))return;
+        setApproving(true);
+        try {
+          const params=new URLSearchParams({mode:"approval",sessionId:s.id,athleteId:s.athleteId,expectedRevision:s.revision});
+          const res=await fetch("/api/workout/approve?"+params,{method:"POST"});
+          const reply=await res.json();
+          if(!res.ok||reply.status!=="approved"||reply.revision!==s.revision)throw new Error(reply.error||"Approval unavailable.");
+          setMessage(es?"Versión aprobada. Envío sin confirmar.":"Revision approved. Delivery unconfirmed.");
+        }catch(error){setMessage(error instanceof Error?error.message:"—");}
+        finally{setApproving(false);}
+      }}>{es?"Aprobar sin descargar FIT":"Approve without FIT download"}</button>}
       {s.verdict === "ready" && <a
         href={`/api/workout/card?id=${encodeURIComponent(s.id)}&athleteId=${encodeURIComponent(s.athleteId)}&revision=${s.revision}&format=nolio-preview`}
       >

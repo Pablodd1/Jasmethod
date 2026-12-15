@@ -14,6 +14,7 @@ datasource db {
 // ---------- IDENTITY ----------
 
 model User {
+  nolioObservations NolioObservation[]
   activityStreams ActivityStream[]
   accountSmokeReceipts AccountSmokeReceipt[]
   accountSmokeTelegram AccountSmokeTelegram?
@@ -711,6 +712,21 @@ model WebhookEvent {
   @@unique([provider, eventId])
 }
 
+// Private, short-lived review inbox. Never treated as a completed Workout or an AI input.
+model NolioObservation {
+  key         String @id
+  userId      String
+  ownerHash   String
+  day         String
+  sessionId   String?
+  observedAt  DateTime @default(now())
+  expiresAt   DateTime
+  encrypted   String
+  user        User @relation(fields:[userId],references:[id],onDelete:Cascade)
+  @@index([userId,ownerHash,day])
+  @@index([expiresAt])
+}
+
 // ---------- SCHEDULED TESTING (FTP/LTHR/CP benchmarks) ----------
 
 model BenchmarkTest {
@@ -843,6 +859,7 @@ model SyncJob {
 
 // Opt-in pilot communications. All delivery receipts are mock-only until review.
 model CommunicationPreference {
+  feedbackAfterTraining Boolean @default(false)
   userId String @id
   primaryChannel String @default("app")
   paused Boolean @default(true)
@@ -912,6 +929,7 @@ model TelegramCoachingUpdate {
 
 // Dedicated, explicit manual Garmin email consent. Legacy reminder flags never enable it.
 model ManualWorkoutEmailPreference {
+  eveningPreview Boolean @default(false)
   userId String @id
   enabled Boolean @default(false)
   daily Boolean @default(false)

@@ -43,6 +43,10 @@ export function nolioWorkoutPreview(card: UniversalWorkoutCard, startTime: strin
     };
   });
   const es = card.language === "es";
+  const distanceSteps = session.steps.filter(s => s.endpoint.type === "distance");
+  if (distanceSteps.length && distanceSteps.length !== session.steps.length)
+    throw new ApiError("Mixed endpoints need a reviewed total distance. Partial distance cannot be used as the workout header.",422);
+  const distance = distanceSteps.reduce((sum,s) => sum + (s.endpoint.type === "distance" ? s.endpoint.meters : 0),0);
   const sections = [
     [es ? "Preparación" : "Preparation", ...content.preparation],
     [es ? "Antes" : "Before", ...content.before],
@@ -53,10 +57,11 @@ export function nolioWorkoutPreview(card: UniversalWorkoutCard, startTime: strin
     source: { sessionId: session.id, revision: session.revision, sport: session.sport, timezone: session.timezone },
     preview: {
       dry_run: true,
-      name: "#JASMM " + session.title.replace(/^(?:#JASMM\s+)+/i, ""),
+      name: "#JASMM " + session.title.replace(/#JASMM\b/gi, "").trim(),
       date_start: session.dateLocal,
       ...(startTime && { time: startTime }),
       duration: { value: session.exactTimeSeconds ?? session.durationMin * 60, unit: "s" },
+      ...(distance && {distance:{value:distance,unit:"m"}}),
       description: sections.map(section => section.join("\n")).join("\n\n"),
       workout,
     },

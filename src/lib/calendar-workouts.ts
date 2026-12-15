@@ -1,6 +1,13 @@
 import {groupActivityEvidence,type ActivityDecision,type ActivityEvidenceRow} from './activity-evidence';
 import type { Prisma } from '@prisma/client';
 
+// The operator can place an athlete on hold before the first link exists.
+// Enrollment grants no access and never opts anyone into a channel.
+export function requiresNolioReview(userId: string, workout: {nolioRemoteId?: string|null; nolioReceipt?: string|null; source?: string|null}) {
+  return !!(workout.nolioRemoteId || workout.nolioReceipt || workout.source === "nolio-planned" ||
+    process.env.JMM_NOLIO_NOTIFICATION_PILOT_IDS?.split(",").some(id => id.trim() === userId));
+}
+
 type CalendarWorkout=ActivityEvidenceRow & {id:string;userId:string;source?:string|null;title:string;planDay?:{plan:{id:string;status:string;userId:string}}|null;[key:string]:any};
 const reportFields = ['feedbackAt','feedbackStatus','feedbackNote','actualDurationMin','actualSport','actualDetails','rpe','avgHr','maxHr','avgPower','np','distanceKm','calories','preWeightKg','postWeightKg','externalId','matchedPlanId'] as const;
 const retiredSources = ['superseded-plan','superseded-starter','superseded-starter-rest'];

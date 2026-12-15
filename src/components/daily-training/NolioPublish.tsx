@@ -19,6 +19,8 @@ export function NolioPublish({
     [existing, setExisting] = useState("");
   const [preview, setPreview] = useState<{
     confirm: string;
+    expires: number;
+    preferenceOnly?: boolean;
     summary: string;
     description: string;
     replaces?: string;
@@ -44,6 +46,7 @@ export function NolioPublish({
                 sport,
                 auto,
                 existingId: existing || undefined,
+                expires: mode === "publish" ? preview?.expires : undefined,
                 confirm: mode === "publish" ? preview?.confirm : undefined,
               }),
             },
@@ -52,6 +55,7 @@ export function NolioPublish({
       if (!response.ok) throw new Error(value.error || "Request failed.");
       if (mode === "load") setSports(value.sports);
       else if (value.status === "choose_existing") {
+        setPreview(null);
         setSessions(value.sessions);
         setMessage(
           es
@@ -61,6 +65,10 @@ export function NolioPublish({
       } else if (value.status === "preview") setPreview(value);
       else if (value.status === "verified") {
         setPreview(null);
+        if(value.preferenceUnchanged){
+          setMessage(es?"Copia verificada. Revisa de nuevo para activar futuros envíos.":"Copy verified. Preview again to enable future publishing.");
+          return;
+        }
         setMessage(
           es
             ? "Entrenamiento verificado en Nolio. Recepción en Garmin sin confirmar."
@@ -166,9 +174,11 @@ export function NolioPublish({
             disabled={busy}
             onClick={() => request("publish")}
           >
-            {es
-              ? "Publicar y sincronizar las próximas revisiones aprobadas"
-              : "Publish and sync future approved revisions"}
+            {preview.preferenceOnly
+              ? es ? "Activar envíos futuros sin volver a publicar" : "Enable future publishing without resending"
+              : es
+              ? auto ? "Publicar y sincronizar próximas revisiones aprobadas" : "Publicar esta versión en Nolio"
+              : auto ? "Publish and sync future approved revisions" : "Publish this revision to Nolio"}
           </button>
         </>
       )}

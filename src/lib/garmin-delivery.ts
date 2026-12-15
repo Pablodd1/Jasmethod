@@ -20,6 +20,12 @@ export const garminDeliveryStore: GarminDeliveryStore = {
   async claim(seed) {
     return prisma.$transaction(async tx => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`garmin-delivery:${seed.athleteId}:${seed.sessionId}`}))`;
+      if (seed.date) {
+        const active = await tx.workout.findFirst({where:{id:seed.sessionId,userId:seed.athleteId},
+          select:{nolioRemoteId:true,nolioReceipt:true,deliveryId:true}});
+        if (active?.nolioRemoteId || active?.nolioReceipt || active?.deliveryId)
+          throw new GarminError("route_conflict","Review the existing delivery route before using direct Garmin.",409);
+      }
       const last = await tx.auditLog.findFirst({where:{subjectId:seed.athleteId,actorId:seed.athleteId,entityId:seed.sessionId,action},orderBy:[{createdAt:"desc"},{id:"desc"}]});
       const previous = readGarminReceipt(last?.after);
       if (last && !previous) throw new GarminError("invalid_receipt","Garmin receipt needs operator review.",409);

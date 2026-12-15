@@ -25,8 +25,14 @@ async function run(req: Request, markApproved: boolean) {
     const expectedRevision = url.searchParams.get("expectedRevision");
     if (markApproved && !expectedRevision) throw new ApiError("Refresh and approve the current workout revision.", 409);
     requireSessionRevision(canonical, expectedRevision);
-    const { bytes: fit, filename, contentType } = buildSessionDownload(canonical);
-    if(!fit.length)throw new SessionResolutionError("The workout file was empty. No export was completed.",500);
+    const approveOnly=markApproved && url.searchParams.get("mode")==="approval";
+    if (approveOnly && canonical.verdict!=="ready") throw new ApiError(canonical.reason,409);
+    if (markApproved && actor.id !== user.id) {
+      const assignment=await prisma.coachAssignment.findFirst({where:{coachId:actor.id,athleteId:user.id,status:"active",consent:"granted"}});
+      if (!assignment) throw new ApiError("Active coach assignment and consent required.",403);
+    }
+    const download = approveOnly ? null : buildSessionDownload(canonical);
+    if(download&&!download.bytes.length)throw new SessionResolutionError("The workout file was empty. No export was completed.",500);
     if (markApproved) await prisma.$transaction(async db => {
       const current = await effectivePrescription(user.id, sessionId, db);
       if (!current) throw new ApiError("The workout was replaced or removed. Refresh before approving.", 409);
@@ -59,6 +65,8 @@ async function run(req: Request, markApproved: boolean) {
       }
       return changed;
     }, { isolationLevel: "Serializable" });
+    if (!download) return Response.json({status:"approved",sessionId,revision:canonical.revision},{headers:{"Cache-Control":"private, no-store"}});
+    const {bytes:fit,filename,contentType}=download;
     await meterUsage(user.id, "fit_exports", 1);
     // Manual email delivery is handled by the consent-verified durable worker.
     // Legacy reminderPref.emailEnabled is never sufficient authorization.

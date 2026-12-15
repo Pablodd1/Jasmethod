@@ -22,7 +22,9 @@ export async function GET() {
   const configs = [
     {
       id: "nolio", name: "Nolio", env: "NOLIO",
-      description: "Link your own Nolio calendar for structured workout publishing.",
+      description: process.env.ENABLE_NOLIO_RESULTS==="true" && process.env.NOLIO_WEBHOOK_SECRET
+        ? "Connect your calendar and allow private review of new completed workouts. Reconnect to grant results access."
+        : "Link your own Nolio calendar for structured workout publishing.",
     },
     {
       id: "strava",
@@ -132,6 +134,11 @@ export async function DELETE(req: Request) {
   if (provider === "coros" || provider === "garmin_direct") return Response.json({
     error: "Use the provider's authorization controls to disconnect safely.", code: "dedicated_disconnect_required",
   }, { status: 409, headers: { "Cache-Control": "private, no-store" } });
+  if (provider === "nolio") {
+    const {endNolioAccess}=await import("@/lib/nolio-results");
+    await prisma.$transaction(tx=>endNolioAccess(tx,user.id),{isolationLevel:"Serializable"});
+    return Response.json({ok:true});
+  }
   if (provider === "intervals") {
     const targetAthlete = body.athleteId || new URL(req.url).searchParams.get("athleteId");
     if (targetAthlete && targetAthlete !== user.id) return Response.json({ error: "Disconnect your own account." }, { status: 403 });

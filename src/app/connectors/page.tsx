@@ -18,6 +18,7 @@ import { useAuth } from "@/components/auth";
 import { t, type Lang } from "@/lib/i18n";
 import { SetupPaths } from "@/components/setup-paths";
 import { GarminConnection } from "@/components/garmin-connection";
+import { NolioReview } from "@/components/nolio-review";
 import { StoredStreamsPanel, StreamConsentCheckbox, useStreamStatus } from "@/components/activity-streams";
 import { IMPORT_FILE_FORMATS } from "@/lib/athlete-setup-paths";
 import { STRAVA_AI_NOTICE } from "@/lib/strava-provenance";
@@ -59,7 +60,7 @@ export default function ConnectorsPage() {
 
   async function syncAll() {
     const connected = providers.filter(
-      (p) => p.method === "oauth" && ["connected", "error"].includes(p.status),
+      (p) => p.method === "oauth" && p.id !== "nolio" && ["connected", "error"].includes(p.status),
     );
     if (connected.length === 0) {
       setErr(
@@ -433,6 +434,7 @@ export default function ConnectorsPage() {
         <NativeDeviceStatus es={lang === "es"} />
         <SetupPaths lang={lang === "es" ? "es" : "en"} providers={providers} intervalsConnector={intervalsConnector} loading={loading} refreshKey={refreshKey} />
         <GarminConnection lang={lang === "es" ? "es" : "en"} />
+        <NolioReview es={lang==="es"}/>
         <p className="text-sm">
           <a href={`/help/pilot?lang=${lang === "es" ? "es" : "en"}`} className="underline min-h-11 inline-flex items-center">{lang === "es" ? "Guía paso a paso" : "Step-by-step guide"}</a>
         </p>

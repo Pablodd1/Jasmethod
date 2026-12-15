@@ -13,7 +13,7 @@ import { eligibleManualEmail, manualEmailActionable, manualEmailChanged, manualE
 import { sendManualEmail } from "./manual-workout-email-transport";
 import { savedPlanEmailPreview, plannedWorkoutDeliverySteps } from "./delivery-workout-preview";
 import { readDeliveryWorkout } from "./delivery-session";
-import { currentWorkoutWhere } from "./calendar-workouts";
+import { currentWorkoutWhere, requiresNolioReview } from "./calendar-workouts";
 
 async function snapshot(userId: string, sessionId: string) {
   const workout = await prisma.workout.findFirst({ where: { id: sessionId, userId } });
@@ -23,7 +23,7 @@ async function snapshot(userId: string, sessionId: string) {
   try { resolved = await effectivePrescription(userId, sessionId); }
   catch (error) {
     if (!(error instanceof SessionResolutionError)) throw error;
-    return { kind: "held" as const, revision: `invalid:${workoutRevision(workout)}`, resolved: null, workout };
+    return { kind: "held" as const, revision: `invalid:${workoutRevision(workout)}`, resolved: null, workout, guarded: requiresNolioReview(userId, workout) };
   }
   if (!resolved) return null;
   const audit = await prisma.auditLog.findFirst({ where: { subjectId: userId, entityId: sessionId, action: "workout.approved" }, orderBy: { createdAt: "desc" } });
@@ -31,7 +31,8 @@ async function snapshot(userId: string, sessionId: string) {
   try { confirmed = audit?.after ? JSON.parse(audit.after).revision : null; } catch { /* malformed historical evidence never confirms */ }
   // Manual Garmin MVP supports single FIT files only, not ZIP multisport bundles.
   const ready = manualEmailActionable(resolved.canonical, workout, confirmed) && resolved.canonical.capability.downloadFormat !== "zip";
-  return { kind: ready ? "ready" as const : "held" as const, revision: resolved.canonical.revision, resolved, workout };
+  return { kind: ready ? "ready" as const : "held" as const, revision: resolved.canonical.revision, resolved, workout,
+    ...(requiresNolioReview(userId, workout) && { guarded: true }) };
 }
 
 /** Reconciliation sees effective revisions (including safety/check-in changes),
@@ -52,7 +53,8 @@ export async function reconcileManualWorkoutEmails(now = new Date(), onlyUserId?
     if (!language) { unsupportedLanguage++; continue; }
     if (!eligibleManualEmail(pref, pref.user.email) || pref.timezone !== pref.user.timezone) continue;
     const bounds = dayBounds(pref.timezone, now);
-    const eveningTarget = eveningPilot ? manualEmailEveningTarget(pref.timezone, now) : null;
+    const evening = eveningPilot || pref.eveningPreview;
+    const eveningTarget = evening ? manualEmailEveningTarget(pref.timezone, now) : null;
     const queryEnd = eveningTarget ? localDate(addDaysKey(eveningTarget, 1), pref.timezone) : bounds.end;
     const activePlan = await prisma.trainingPlan.findFirst({ where: { userId: pref.userId, status: "active" }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], select: { id: true } });
     const [workouts, prior, queuedRows] = await Promise.all([
@@ -76,9 +78,11 @@ export async function reconcileManualWorkoutEmails(now = new Date(), onlyUserId?
       }
       const sessionDate = state.resolved?.canonical.dateLocal || (state.workout?.date ? dateKey(state.workout.date, pref.timezone) : bounds.key);
       const isEveningPreview = eveningTarget === sessionDate && state.kind === "held" && Boolean(state.resolved && state.workout);
-      if (isEveningPreview && previous) continue;
-      // After rollout, calendar and Telegram own routine same-day delivery. Preserve opted-in material changes.
-      if (eveningPilot && !isEveningPreview && (!previous || previous.kind === "held" && state.kind !== "cancelled")) continue;
+      // Only a newly selected schedule can upgrade a held preview to an approval
+      // email. Preserve the original installation-wide pilot and its consent.
+      if (isEveningPreview && previous && !pref.eveningPreview) continue;
+      if (evening && !isEveningPreview && (!previous ||
+          (!pref.eveningPreview && previous.kind === "held" && state.kind !== "cancelled"))) continue;
       if (!isEveningPreview && sessionDate !== bounds.key) {
         // A moved or future session invalidates a previously sent file, but does not export tomorrow's plan.
         if (!previous || !pref.revisions) continue;
@@ -91,18 +95,18 @@ export async function reconcileManualWorkoutEmails(now = new Date(), onlyUserId?
       // New actionable files are never sent after the scheduled start.
       if (state.kind === "ready" && state.workout?.startTime && !manualEmailDue({ dateLocal: bounds.key, timezone: pref.timezone, startTime: state.workout.startTime, minuteOfDay: changed ? 0 : pref.minuteOfDay, leadMinutes: pref.leadMinutes }, now)) continue;
       const kind = state.kind === "ready" && previous ? "revised" : state.kind;
-      const dedupeKey = isEveningPreview
+      const dedupeKey = isEveningPreview && !previous
         ? manualEmailKey(pref.userId, sessionId, sessionDate, "evening-preview")
         : manualEmailKey(pref.userId, sessionId, state.revision, `${kind}:${previous?.id || "initial"}:${language}`);
       let row = await prisma.manualWorkoutEmailOutbox.upsert({ where: { dedupeKey }, update: {}, create: { userId: pref.userId, sessionId, revision: state.revision, kind, dedupeKey, recipient: pref.recipient! } });
       // These states are only written before the SMTP boundary, so requeue is safe
       // after consent/source becomes eligible again. Never requeue sent/ambiguous rows.
-      if (["superseded", "cancelled"].includes(row.status)) {
-        const restored = await prisma.manualWorkoutEmailOutbox.updateMany({ where: { id: row.id, status: { in: ["superseded", "cancelled"] } }, data: { status: "queued", attemptedAt: null, error: null } });
+      if (["superseded", "cancelled", "review"].includes(row.status)) {
+        const restored = await prisma.manualWorkoutEmailOutbox.updateMany({ where: { id: row.id, status: { in: ["superseded", "cancelled", "review"] } }, data: { status: "queued", attemptedAt: null, error: null } });
         if (restored.count) row = { ...row, status: "queued" };
       }
       // A stale, definitely unsent preview can be refreshed without opening a second delivery slot.
-      if (isEveningPreview && row.revision !== state.revision && ["queued", "superseded"].includes(row.status)) {
+      if (isEveningPreview && !previous && row.revision !== state.revision && ["queued", "superseded"].includes(row.status)) {
         const refreshed = await prisma.manualWorkoutEmailOutbox.updateMany({ where: { id: row.id, revision: row.revision, status: { in: ["queued", "superseded"] } }, data: { revision: state.revision, status: "queued" } });
         if (!refreshed.count) continue;
         row = { ...row, revision: state.revision, status: "queued" };
@@ -126,9 +130,18 @@ export async function reconcileManualWorkoutEmails(now = new Date(), onlyUserId?
           prisma.user.findUnique({ where: { id: pref.userId }, select: { email: true, timezone: true, language: true } }),
           resolveState(),
         ]);
-        const purposeAllowed = changed ? freshPref?.revisions : freshPref?.daily;
+        const purposeAllowed = freshPref?.eveningPreview === pref.eveningPreview &&
+          (changed ? freshPref?.revisions : freshPref?.daily);
         if (!freshPref || !freshUser || freshUser.language !== language || !eligibleManualEmail(freshPref, freshUser.email) || freshPref.recipient !== row.recipient || freshPref.timezone !== freshUser.timezone || !purposeAllowed || !fresh || fresh.revision !== row.revision || fresh.kind !== (kind === "revised" ? "ready" : kind)) {
           await prisma.manualWorkoutEmailOutbox.update({ where: { id: row.id }, data: { status: "superseded" } });
+          continue;
+        }
+        const guarded = kind !== "cancelled" && "guarded" in fresh && !!fresh.guarded;
+        if (guarded && (!fresh.workout || !fresh.resolved ||
+            !await (await import("./notification-plan")).notificationPlanMatches(pref.userId, fresh.workout, fresh.resolved.canonical))) {
+          await prisma.manualWorkoutEmailOutbox.update({ where: { id: row.id }, data: {
+            status: "review", error: "Review the Nolio link, revision and completed activity before delivery.",
+          } });
           continue;
         }
         const actionable = (kind === "ready" || kind === "revised") && fresh.resolved;
@@ -146,9 +159,12 @@ export async function reconcileManualWorkoutEmails(now = new Date(), onlyUserId?
             : "These are the planned blocks. Review any adjustments in JMM before training.";
         }
         const plannedRest = kind === "held" && fresh.workout?.planned && fresh.workout.durationMin === 0 && fresh.resolved?.canonical.verdict === "rest";
-        const email = manualWorkoutEmail({ language, kind, workoutSport: actionable ? actionable.canonical.sport : undefined, dateLabel: fresh.resolved?.canonical.dateLocal || bounds.key, revision: row.revision.slice(0, 8), workoutUrl: `${origin}/daily?sessionId=${encodeURIComponent(sessionId)}`, settingsUrl: `${origin}/workout-email/settings`, ...(content ? { readyPlan: content.plan } : {}), ...(heldPreview ? { heldPreview } : {}), plannedRest, eveningPreview: isEveningPreview });
-        const download = actionable ? buildPrivateSafeSessionDownload(actionable.canonical) : null;
-        const attachments = download ? [{ filename: download.filename, content: Buffer.from(download.bytes) }, ...(content?.graphic ? [{ filename: "workout-profile.png", content: content.graphic, cid: "workout-profile@jmm" }] : [])] : [];
+        const email = manualWorkoutEmail({ language, kind, nolioDelivery: guarded, workoutSport: actionable ? actionable.canonical.sport : undefined, dateLabel: fresh.resolved?.canonical.dateLocal || bounds.key, revision: row.revision.slice(0, 8), workoutUrl: `${origin}/daily?sessionId=${encodeURIComponent(sessionId)}`, settingsUrl: `${origin}/workout-email/settings`, ...(content ? { readyPlan: content.plan } : {}), ...(heldPreview ? { heldPreview } : {}), plannedRest, eveningPreview: isEveningPreview });
+        const download = actionable && !guarded ? buildPrivateSafeSessionDownload(actionable.canonical) : null;
+        const attachments = [
+          ...(download ? [{ filename: download.filename, content: Buffer.from(download.bytes) }] : []),
+          ...(content?.graphic ? [{ filename: "workout-profile.png", content: content.graphic, cid: "workout-profile@jmm" }] : []),
+        ];
         // Last-moment source/consent/time check after potentially expensive FIT/PNG work.
         const [lastPref, lastUser, last] = await Promise.all([
           prisma.manualWorkoutEmailPreference.findUnique({ where: { userId: pref.userId } }),
@@ -156,10 +172,12 @@ export async function reconcileManualWorkoutEmails(now = new Date(), onlyUserId?
           resolveState(),
         ]);
         const sendNow = dependencies.clock();
-        const due = isEveningPreview
+        const due = lastPref?.eveningPreview === pref.eveningPreview &&
+          lastPref?.minuteOfDay === pref.minuteOfDay && lastPref?.leadMinutes === pref.leadMinutes && (isEveningPreview
           ? manualEmailEveningTarget(pref.timezone, sendNow) === sessionDate && last?.resolved?.canonical.dateLocal === sessionDate
-          : dateKey(sendNow, pref.timezone) === bounds.key && (!actionable || (last?.resolved && manualEmailDue({ dateLocal: last.resolved.canonical.dateLocal, timezone: lastUser?.timezone || pref.timezone, startTime: last.workout?.startTime || null, minuteOfDay: changed ? 0 : lastPref?.minuteOfDay ?? pref.minuteOfDay, leadMinutes: lastPref?.leadMinutes ?? pref.leadMinutes }, sendNow)));
-        if (!lastPref || !lastUser || lastUser.language !== language || !eligibleManualEmail(lastPref, lastUser.email) || lastPref.recipient !== row.recipient || lastPref.timezone !== lastUser.timezone || !(changed ? lastPref.revisions : lastPref.daily) || !last || last.revision !== row.revision || last.kind !== (kind === "revised" ? "ready" : kind) || !due) {
+          : dateKey(sendNow, pref.timezone) === bounds.key && (!actionable || (last?.resolved && manualEmailDue({ dateLocal: last.resolved.canonical.dateLocal, timezone: lastUser?.timezone || pref.timezone, startTime: last.workout?.startTime || null, minuteOfDay: changed ? 0 : lastPref?.minuteOfDay ?? pref.minuteOfDay, leadMinutes: lastPref?.leadMinutes ?? pref.leadMinutes }, sendNow))));
+        if (!lastPref || !lastUser || lastUser.language !== language || !eligibleManualEmail(lastPref, lastUser.email) || lastPref.recipient !== row.recipient || lastPref.timezone !== lastUser.timezone || !(changed ? lastPref.revisions : lastPref.daily) || !last || last.revision !== row.revision || last.kind !== (kind === "revised" ? "ready" : kind) || !due ||
+            last.workout?.nolioRemoteId !== fresh.workout?.nolioRemoteId || last.workout?.nolioReceipt !== fresh.workout?.nolioReceipt) {
           await prisma.manualWorkoutEmailOutbox.update({ where: { id: row.id }, data: { status: "superseded" } });
           continue;
         }

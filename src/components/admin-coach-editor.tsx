@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { NolioReview } from "@/components/nolio-review";
 import { endpointText } from "@/lib/universal-workout-card";
 import { intensityDistribution } from "@/lib/science";
 import {
@@ -184,11 +185,13 @@ export function AdminCoachEditor({
     });
     const fromKey = fmt.format(new Date(w.date));
     if (fromKey === dayKey) return;
+    if (!window.confirm(lang === "es" ? `¿Mover ${w.title} de ${fromKey} a ${dayKey}?` : `Move ${w.title} from ${fromKey} to ${dayKey}?`)) return;
     void call({ action: "moveWorkout", workoutId: w.id, expectedRevision: w.revision, date: dayKey });
   }
 
   return (
     <div className="space-y-4">
+      <NolioReview key={athleteId} athleteId={athleteId} onRefresh={onRefresh} es={lang==="es"}/>
       {/* Profile controls */}
       <div className="card border-ocean-200">
         <h3 className="font-display font-bold text-base mb-3">

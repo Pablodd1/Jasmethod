@@ -2,13 +2,15 @@ import { trainingAccess, ApiError, errorResponse } from "@/lib/access";
 import { appMutationOriginAllowed } from "@/lib/request-origin";
 import { nolioAuthorization, nolioRequest } from "@/lib/nolio-client";
 import { publishNolioWorkout } from "@/lib/nolio-publish";
+import { requireNolioAssignment } from "@/lib/nolio-contract";
 import { readStructureEditBody } from "@/lib/sport-structure-edit";
 import { prisma } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 export async function GET(req: Request) {
   try {
-    const { athlete } = await trainingAccess(req);
+    const { actor, athlete } = await trainingAccess(req);
+    await requireNolioAssignment(actor.id,athlete.id);
     const { token } = await nolioAuthorization(athlete.id);
     const result = await nolioRequest(
       token,
@@ -33,6 +35,7 @@ export async function POST(req: Request) {
     if (!appMutationOriginAllowed(req))
       throw new ApiError("Same-origin request required.", 403);
     const { actor, athlete } = await trainingAccess(req);
+    await requireNolioAssignment(actor.id,athlete.id);
     let body;
     try {
       body = JSON.parse(await readStructureEditBody(req));
@@ -58,14 +61,16 @@ export async function POST(req: Request) {
       typeof body.id !== "string" ||
       !/^[\w:-]{1,200}$/.test(body.id) ||
       !/^[a-f0-9]{64}$/.test(body.revision) ||
-      !/^spt_[A-Za-z0-9]+$/.test(body.sport) ||
+      typeof body.sport!=="string" || !/^spt_[A-Za-z0-9]+$/.test(body.sport) ||
       (body.confirm !== undefined && !/^[a-f0-9]{64}$/.test(body.confirm)) ||
       (body.existingId !== undefined &&
-        !/^ptrn_[A-Za-z0-9]+$/.test(body.existingId))
+        (typeof body.existingId!=="string" || !/^ptrn_[A-Za-z0-9]+$/.test(body.existingId)))
     )
       throw new ApiError("Invalid workout, sport or revision.");
     const result = await publishNolioWorkout({
       userId: athlete.id,
+      actorId: actor.id,
+      expires: body.expires,
       workoutId: body.id,
       revision: body.revision,
       sport: body.sport,

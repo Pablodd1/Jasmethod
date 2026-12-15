@@ -13,7 +13,7 @@ export async function nolioAuthorization(userId: string) {
       if (!link?.tokenEnc || !link.externalRef || link.status !== "connected")
         throw new ApiError("Connect your Nolio account first.", 409);
       if (link.expiresAt && link.expiresAt.getTime() > Date.now() + 60000)
-        return { token: decryptSecret(link.tokenEnc), owner: link.externalRef };
+        return { token: decryptSecret(link.tokenEnc), owner: link.externalRef, scope:link.scope, publishing:link.nolioPublishing };
       const client = process.env.NOLIO_CLIENT_ID,
         secret = process.env.NOLIO_CLIENT_SECRET;
       if (!client || !secret || !link.refreshEnc)
@@ -37,14 +37,15 @@ export async function nolioAuthorization(userId: string) {
         );
       const next = await response.json();
       if (
-        !next.access_token ||
+        typeof next.access_token !== "string" || !next.access_token ||
         !Number.isFinite(next.expires_in) ||
         next.expires_in <= 0
       )
         throw new ApiError("Nolio returned an incomplete authorization.", 502);
-      await tx.connector.update({
-        where: { id: link.id },
+      const refreshed = await tx.connector.updateMany({
+        where: { id: link.id, externalRef:link.externalRef, status:"connected",refreshEnc:link.refreshEnc },
         data: {
+          ...(typeof next.scope==="string" && {scope:next.scope}),
           tokenEnc: encryptSecret(next.access_token),
           refreshEnc: next.refresh_token
             ? encryptSecret(next.refresh_token)
@@ -52,7 +53,8 @@ export async function nolioAuthorization(userId: string) {
           expiresAt: new Date(Date.now() + next.expires_in * 1000),
         },
       });
-      return { token: String(next.access_token), owner: link.externalRef };
+      if(!refreshed.count) throw new ApiError("Connection changed. Check authorization again.",409);
+      return { token: String(next.access_token), owner: link.externalRef, scope:typeof next.scope==="string" ? next.scope : link.scope, publishing:link.nolioPublishing };
     },
     { timeout: 15000 },
   );
