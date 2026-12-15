@@ -10,7 +10,7 @@ export type Purpose = typeof PURPOSES[number];
 export const OPTIONAL_INPUTS = ["runBenchmark", "bikeBenchmark", "swimBenchmark", "distanceKm", "reps", "loadKg"] as const;
 export interface CommunicationSettings {
   primaryChannel: "app" | "telegram" | "email"; paused: boolean;
-  dailyPlan: boolean; sessionFeedback: boolean; missingData: boolean;
+  dailyPlan: boolean; sessionFeedback: boolean; missingData: boolean; feedbackAfterTraining?: boolean;
   timezone: string; minuteOfDay: number; quietStart: number; quietEnd: number;
   declinedOptional: string[];
 }
@@ -27,7 +27,9 @@ export function validDate(value: unknown): value is string {
 }
 export function parseCommunicationSettings(value: unknown): CommunicationSettings {
   const b = record(value);
-  const allowed = ["primaryChannel", "paused", ...PURPOSES, "timezone", "minuteOfDay", "quietStart", "quietEnd", "declinedOptional", "consentVersion"];
+  const allowed = ["primaryChannel", "paused", ...PURPOSES, "timezone", "minuteOfDay", "quietStart", "quietEnd", "declinedOptional", "consentVersion", "feedbackAfterTraining"];
+  if (b.feedbackAfterTraining !== undefined && typeof b.feedbackAfterTraining !== "boolean") throw Error("Choose feedback timing");
+  if (!b.paused && b.feedbackAfterTraining && !b.sessionFeedback) throw Error("Choose session feedback first");
   if (Object.keys(b).some(k => !allowed.includes(k))) throw Error("Unknown communication preference");
   if (typeof b.primaryChannel !== "string" || !["app", "telegram", "email"].includes(b.primaryChannel)) throw Error("Choose one primary channel");
   for (const k of ["paused", ...PURPOSES]) if (typeof b[k] !== "boolean") throw Error(`Choose an explicit value for ${k}`);
@@ -37,7 +39,8 @@ export function parseCommunicationSettings(value: unknown): CommunicationSetting
   if (b.quietStart === b.quietEnd) throw Error("Quiet hours must have different start and end times");
   if (!Array.isArray(b.declinedOptional) || b.declinedOptional.some(k => !OPTIONAL_INPUTS.includes(k)) || new Set(b.declinedOptional).size !== b.declinedOptional.length) throw Error("Invalid optional-input choices");
   if (!b.paused && PURPOSES.some(k => b[k]) && (typeof b.consentVersion !== "string" || ![CONSENT_VERSION, TELEGRAM_CONSENT_VERSION].includes(b.consentVersion))) throw Error("Review and accept the specific communication purposes");
-  return { primaryChannel: b.primaryChannel, paused: b.paused, dailyPlan: b.dailyPlan, sessionFeedback: b.sessionFeedback,
+  return { ...(typeof b.feedbackAfterTraining === "boolean" && { feedbackAfterTraining: b.feedbackAfterTraining }),
+    primaryChannel: b.primaryChannel, paused: b.paused, dailyPlan: b.dailyPlan, sessionFeedback: b.sessionFeedback,
     missingData: b.missingData, timezone: b.timezone, minuteOfDay: b.minuteOfDay, quietStart: b.quietStart,
     quietEnd: b.quietEnd, declinedOptional: b.declinedOptional } as CommunicationSettings;
 }

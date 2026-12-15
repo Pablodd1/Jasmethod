@@ -181,7 +181,8 @@ export async function reconcilePlan(actorId:string,athlete:Person,input:RecordDa
     const saved=row?await db.workout.update({where:{id:row.id},data}):await db.workout.create({data});
     await db.calendarEvent.upsert({where:{userId_workoutId:{userId:athlete.id,workoutId:saved.id}},
       create:{userId:athlete.id,workoutId:saved.id,type:"workout",date:saved.date,title:saved.title,startTime:saved.startTime},
-      update:{date:saved.date,title:saved.title,startTime:saved.startTime,endTime:null,notes:null}});
+      // The Google Calendar adapter stores its event pointer in notes.
+      update:{date:saved.date,title:saved.title,startTime:saved.startTime,endTime:null}});
     await db.auditLog.create({data:{actorId,subjectId:athlete.id,entityId:saved.id,action:"workout.nolio_bound",
       before:row?JSON.stringify(row):null,after:JSON.stringify({revision:workoutRevision(saved),providerRevision:r.revision,session:prescription}),
       note:"Coach reviewed provider plan. No publication or readiness approval."}});

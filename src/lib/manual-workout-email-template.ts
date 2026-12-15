@@ -28,6 +28,7 @@ export interface ManualWorkoutEmailInput {
   heldPreview?: DeliveryWorkoutPreview;
   plannedRest?: boolean;
   eveningPreview?: boolean;
+  nolioDelivery?: boolean;
 }
 
 export interface ManualWorkoutEmailContent {
@@ -63,7 +64,7 @@ function appLinks(workoutUrl: string, settingsUrl: string): { workout: string; s
 /**
  * Pure content renderer. Do not pass workout titles, names or health symptoms.
  * The sender owns consent, freshness, safety checks and attachment creation:
- * ready/revised require the current FIT; held/cancelled must attach no FIT.
+ * Only manual transfers include a FIT. A linked route carries the device copy.
  * Rendering or sending this message never establishes device receipt.
  */
 export function manualWorkoutEmail(input: ManualWorkoutEmailInput): ManualWorkoutEmailContent {
@@ -73,6 +74,7 @@ export function manualWorkoutEmail(input: ManualWorkoutEmailInput): ManualWorkou
   const revision = singleLine(input.revision);
   const links = appLinks(input.workoutUrl, input.settingsUrl);
   const actionable = kind === "ready" || kind === "revised";
+  const bridge = actionable && input.nolioDelivery === true;
   const subjects: Record<ManualWorkoutEmailKind, string> = es ? {
     ready: "Tu archivo de entrenamiento está listo",
     revised: "Tu entrenamiento tiene una nueva versión",
@@ -97,18 +99,24 @@ export function manualWorkoutEmail(input: ManualWorkoutEmailInput): ManualWorkou
   };
   const greeting = es ? "¡Hola!" : "Hi!";
   const plannedRest = kind === "held" && input.plannedRest === true;
-  const intro = plannedRest ? (es ? `Hoy (${date}) tienes descanso planificado. No es un entrenamiento perdido ni confirma que ya descansaste. Revisa la recuperación y el check-in privado en la aplicación. No adjuntamos ningún FIT.` : `Today (${date}) has planned rest. This is not a missed workout or a report of completed rest. Review recovery and your private check-in in the app. No FIT is attached.`) : introductions[kind];
+  const intro = bridge
+    ? (es ? `Tu sesión aprobada del ${date} está en el calendario de Nolio.` : `Your approved workout for ${date} is on the Nolio calendar.`)
+    : plannedRest ? (es ? `El ${date} tienes descanso planificado. No es un entrenamiento perdido ni confirma que ya descansaste. Revisa la recuperación y el check-in privado en la aplicación. No adjuntamos ningún FIT.` : `Your plan for ${date} has planned rest. This is not a missed workout or a report of completed rest. Review recovery and your private check-in in the app. No FIT is attached.`) : introductions[kind];
   const preview = kind === "held" ? input.heldPreview : null;
   const eveningPreview = kind === "held" && input.eveningPreview === true;
   const revisionLine = `${es ? "Revisión" : "Revision"}: ${revision}.`;
-  const status = actionable
+  const status = bridge
+    ? es ? "Comprueba los pasos en tu reloj. La recepción en el dispositivo sigue sin confirmar. No se adjunta otro FIT." : "Check the steps on your watch. Device receipt is unconfirmed. No extra FIT is attached."
+    : actionable
     ? es ? "Descarga lista. La transferencia a tu Garmin no está verificada." : "Download ready. Transfer to your Garmin has not been verified."
     : es ? "No hay un archivo FIT disponible para este aviso." : "No FIT file is available with this update.";
   const reviewLabel = actionable
     ? es ? "Abre el plan completo para consultar el gráfico del entrenamiento, los objetivos disponibles, la preparación y la guía de alimentación."
       : "Open the full plan for your workout graphic, available targets, preparation and fueling guidance."
     : es ? "Consulta el plan actual antes de entrenar." : "View the current plan before training.";
-  const notice = kind === "revised"
+  const notice = bridge
+    ? es ? "Usa únicamente esta revisión. Evita importar una segunda copia." : "Use only this revision. Avoid importing a second copy."
+    : kind === "revised"
     ? es ? "Los adjuntos de correos anteriores no se actualizan. Usa esta revisión tras consultar el plan actual. Si ya transferiste la versión anterior, puede que tengas que eliminarla manualmente del Garmin según tu modelo; JMM no la elimina."
       : "Older email attachments do not update. Use this revision after checking the current plan. If you already transferred the previous workout, you may need to delete it manually from your Garmin following your model’s instructions; JMM does not remove it."
     : !actionable
@@ -172,9 +180,8 @@ export function manualWorkoutEmail(input: ManualWorkoutEmailInput): ManualWorkou
     ...(preview ? [paragraph(preview.heading), paragraph(preview.summary), ...(preview.steps ?? []).map(paragraph), paragraph(preview.caution), paragraph(preview.checkinLabel)] : []),
     `<p>${anchor(reviewLabel, links.workout)}</p>`,
     ...(notice ? [paragraph(notice)] : []),
-    ...(actionable ? [
-      ...planHtml,
-      paragraph(preparation),
+    ...(actionable ? [...planHtml, paragraph(preparation)] : []),
+    ...(actionable && !bridge ? [
       `<ol>${steps.map(step => `<li>${escapeHtml(step)}</li>`).join("")}</ol>`,
       paragraph(caveat),
       `<p>${anchor(helpLabel, MANUAL_GARMIN_FILE_HELP)} · ${anchor(macLabel, MANUAL_GARMIN_MAC_HELP)}</p>`,
@@ -185,12 +192,13 @@ export function manualWorkoutEmail(input: ManualWorkoutEmailInput): ManualWorkou
   const text = [
     greeting, intro, revisionLine, status, ...(preview ? [preview.heading, preview.summary, ...(preview.steps ?? []), preview.caution, preview.checkinLabel] : []), `${reviewLabel}\n${links.workout}`,
     ...(notice ? [notice] : []),
-    ...(actionable ? [...planText, preparation, steps.map((step, index) => `${index + 1}. ${step}`).join("\n"), caveat,
+    ...(actionable ? [...planText, preparation] : []),
+    ...(actionable && !bridge ? [steps.map((step, index) => `${index + 1}. ${step}`).join("\n"), caveat,
       `${helpLabel}: ${MANUAL_GARMIN_FILE_HELP}\n${macLabel}: ${MANUAL_GARMIN_MAC_HELP}`] : []),
     `${settingsLabel}: ${links.settings}`, "JasMiamiMethod",
   ].join("\n\n");
   const sports: Record<string,string> = es ? {run:"Carrera",bike:"Ciclismo",swim:"Natación",hyrox:"HYROX",brick:"Sesión combinada",strength:"Fuerza",mobility:"Movilidad",recovery:"Recuperación"} : {run:"Run",bike:"Bike",swim:"Swim",hyrox:"HYROX",brick:"Brick",strength:"Strength",mobility:"Mobility",recovery:"Recovery"};
   const sport = input.workoutSport ? sports[input.workoutSport] : undefined;
-  const subject = eveningPreview ? `${es ? "Plan de mañana — vista previa" : "Tomorrow’s workout — preview"} · ${date}` : plannedRest ? `${es ? "Tu descanso planificado" : "Your planned recovery day"} · ${date}` : preview ? `${es ? "Tu plan guardado — completa el check-in" : "Your saved plan — complete your check-in"} · ${date}` : actionable && typeof sport === "string" ? `${sport} ${es ? "entrenamiento" : "Training"} — ${date}${kind === "revised" ? es ? " (actualizado)" : " (updated)" : ""}` : `${subjects[kind]} · ${date}`;
+  const subject = eveningPreview ? `${es ? "Plan de mañana — vista previa" : "Tomorrow’s workout — preview"} · ${date}` : plannedRest ? `${es ? "Tu descanso planificado" : "Your planned recovery day"} · ${date}` : preview ? `${es ? "Tu plan guardado — completa el check-in" : "Your saved plan — complete your check-in"} · ${date}` : actionable && typeof sport === "string" ? `${sport} ${es ? "entrenamiento" : "Training"} — ${date}${kind === "revised" ? es ? " (actualizado)" : " (updated)" : ""}` : bridge ? `${es ? "Plan aprobado" : "Approved plan"} · ${date}` : `${subjects[kind]} · ${date}`;
   return { subject, html, text };
 }

@@ -3,7 +3,8 @@ import { dailyEnvironmentSummary } from "./daily-environment";
 import { unitsOf } from "./units";
 import { deliveryWorkoutPreview, plannedWorkoutDeliverySteps } from "./delivery-workout-preview";
 import { readDeliveryWorkout } from "./delivery-session";
-import { currentOrReportedWorkoutWhere, isCurrentWorkout } from "./calendar-workouts";
+import { notificationPlanMatches } from "./notification-plan";
+import { currentOrReportedWorkoutWhere, isCurrentWorkout, requiresNolioReview } from "./calendar-workouts";
 import { sendTelegramCoaching, telegramCoachingConfigured, parseTelegramUpdate, boundedTelegramMessage } from "./telegram-coaching-transport";
 import type { CommunicationPreference, CoachingPrompt, Prisma } from "@prisma/client";
 import { prisma } from "./db";
@@ -32,7 +33,8 @@ function currentConsentVersion() { return telegramCoachingConfigured() ? TELEGRA
 function parseStored<T>(text: string | null | undefined, fallback: T): T { try { return text ? JSON.parse(text) : fallback; } catch { return fallback; } }
 export function publicPreference(pref: CommunicationPreference | null, timezone: string) {
   return { primaryChannel: pref?.primaryChannel || "app", paused: pref?.paused ?? true, dailyPlan: pref?.dailyPlan ?? false,
-    sessionFeedback: pref?.sessionFeedback ?? false, missingData: pref?.missingData ?? false, timezone: pref?.timezone || timezone,
+    sessionFeedback: pref?.sessionFeedback ?? false, feedbackAfterTraining: pref?.feedbackAfterTraining ?? false,
+    missingData: pref?.missingData ?? false, timezone: pref?.timezone || timezone,
     minuteOfDay: pref?.minuteOfDay ?? 1020, quietStart: pref?.quietStart ?? 1260, quietEnd: pref?.quietEnd ?? 420,
     declinedOptional: parseStored<string[]>(pref?.declinedOptional, []),
     verifiedChatId: pref?.verifiedChatId ?? null, verifiedActorId: pref?.verifiedActorId ?? null,
@@ -52,6 +54,7 @@ function assertConsent(pref: CommunicationPreference | null, purpose: Purpose, t
 export async function saveCommunicationSettings(actor: CoachingActor, value: unknown) {
   let settings: CommunicationSettings;
   try { settings = parseCommunicationSettings(value); } catch (e) { throw new ApiError((e as Error).message); }
+  settings.feedbackAfterTraining = !!settings.sessionFeedback && settings.feedbackAfterTraining === true;
   if (settings.timezone !== actor.timezone) throw new ApiError("Use your athlete profile timezone; change it in Profile first");
   if (!settings.paused && PURPOSES.some(k => settings[k]) && (value as Record<string, unknown>).consentVersion !== currentConsentVersion()) throw new ApiError("Review the purposes for the current transport before opting in");
   return prisma.$transaction(async tx => {
@@ -118,6 +121,7 @@ function promptMessage(resolved: NonNullable<Awaited<ReturnType<typeof effective
   // Exclude health/restriction reasons, free-form notes, name and body measurements.
   const lines = [`JMM ${c.sport} · ${c.dateLocal}`];
   if (purpose === "dailyPlan") {
+    lines.push(`${language === "es" ? "Revisión" : "Revision"} · ${c.revision.slice(0, 8)}`);
     if (resolved.workout.planned && resolved.workout.durationMin === 0) lines.push("Today has planned rest, not a missed workout. Review your daily recovery and private check-in in the app. Planned rest is not a report of completed rest.");
     else if (c.verdict !== "ready" || !workoutCleared) {
       const preview = deliveryWorkoutPreview(resolved.workout, { ...c, language }, now);
@@ -157,6 +161,9 @@ export async function createCoachingPrompt(actor: CoachingActor, input: { sessio
     const selected = await readDeliveryWorkout(tx, actor.id, input.sessionId, input.purpose === "sessionFeedback");
     if (!selected || (input.purpose !== "sessionFeedback" && (!selected.planned || selected.completed || selected.feedbackStatus === "skipped"))) throw new ApiError("Select an incomplete session from your current plan. Replaced plans remain available as activity history.", 409);
     const observationDate = dateKey(resolved.workout.date, actor.timezone);
+    if (transport === "telegram" && input.purpose === "dailyPlan" &&
+        requiresNolioReview(actor.id, selected) && !selected.nolioRemoteId)
+      throw new ApiError("Review the Nolio calendar before sending workout guidance.", 409);
     if (input.purpose === "sessionFeedback" && observationDate > dateKey(now, actor.timezone)) throw new ApiError("A future session cannot have an execution report yet", 422);
     const approval = transport === "telegram" && input.purpose === "dailyPlan"
       ? await tx.auditLog.findFirst({ where: { subjectId: actor.id, entityId: input.sessionId, action: "workout.approved" }, orderBy: { createdAt: "desc" } }) : null;
@@ -230,10 +237,13 @@ export async function createCoachingPrompt(actor: CoachingActor, input: { sessio
     return { fresh, actionable };
   }, { isolationLevel: "Serializable", timeout: 15000 });
   let attachments: ReturnType<typeof telegramWorkoutAttachments>;
+  let linked = false;
   try {
     const checked = await currentDelivery(created.workoutCleared);
+    linked = requiresNolioReview(actor.id, checked.fresh.workout);
     const language = actor.language === "es" ? "es" : "en";
     attachments = created.workoutCleared && checked.actionable ? telegramWorkoutAttachments(checked.fresh.canonical,checked.fresh.nutrition,language,checked.fresh.targetProfile?.units) : [];
+    if (linked) attachments = attachments.filter(item => item.kind !== "fit");
   } catch {
     // No provider request has begun: record a definitive cancellation rather
     // than leaving a pending claim that reconciliation would call uncertain.
@@ -245,7 +255,18 @@ export async function createCoachingPrompt(actor: CoachingActor, input: { sessio
   }
   const result = await (dependencies.sendTelegram || sendTelegramCoaching)(created.privateRecipient!, boundedTelegramMessage(created.prompt.message), {
     expectsReply: Boolean(created.replyToken), attachments,
-    beforeSend: async () => { await currentDelivery(created.workoutCleared); },
+    beforeSend: async () => {
+      const { fresh } = await currentDelivery(created.workoutCleared);
+      if (input.purpose === "dailyPlan" && (linked !== requiresNolioReview(actor.id, fresh.workout) ||
+          !await notificationPlanMatches(actor.id, fresh.workout, fresh.canonical)))
+        throw new ApiError("Review the Nolio session before delivery.", 409);
+      if (input.purpose === "dailyPlan" && linked) {
+        const checked = await currentDelivery(created.workoutCleared);
+        if (checked.fresh.workout.nolioRemoteId !== fresh.workout.nolioRemoteId ||
+            checked.fresh.workout.nolioReceipt !== fresh.workout.nolioReceipt)
+          throw new ApiError("Nolio link changed during verification.", 409);
+      }
+    },
   });
   const prompt = await finalizeTelegramAttempt(created.prompt.id, actor.id, result);
   return { prompt: publicPrompt(prompt), duplicate: false, replyToken: null };
@@ -360,7 +381,15 @@ export async function runMockCoachingSchedule(now = new Date(), dependencies: {
     // the per-athlete daily prompt limit is reached.
     for (const purpose of ["dailyPlan", "missingData", "sessionFeedback"] as const) for (const w of workouts) {
       if (purpose === "missingData" && pref.dailyPlan) continue; // daily plan already links the private check-in
-      if (!pref[purpose] || (purpose === "sessionFeedback" ? dateKey(w.date, pref.user.timezone) === schedule.day : dateKey(w.date, pref.user.timezone) !== schedule.day)) continue;
+      if (!pref[purpose]) continue;
+      const sameDay = dateKey(w.date, pref.user.timezone) === schedule.day;
+      if (purpose === "sessionFeedback") {
+        // An elapsed time slot, an unlinked upload or a calendar entry cannot
+        // establish execution. Keep next-day follow-up for missing reports.
+        if (sameDay && (!pref.feedbackAfterTraining || !w.planned || w.durationMin <= 0 ||
+            w.feedbackStatus === "skipped" || !(w.completed || ["completed", "partial", "substituted"].includes(w.feedbackStatus || "")))) continue;
+        if (w.matchedPlanId) continue;
+      } else if (!sameDay) continue;
       if (purpose !== "sessionFeedback" && (!isCurrentWorkout(w, pref.userId, activePlan?.id ?? null) || !w.planned || w.completed || w.feedbackStatus === "skipped")) continue;
       try { const result = await (dependencies.prompt || createCoachingPrompt)(pref.user, { sessionId: w.id, purpose }, now, { refreshIncomplete });
         results.push({ userId: pref.userId, sessionId: w.id, purpose, status: result.duplicate ? "duplicate-skipped" : result.prompt.status });

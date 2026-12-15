@@ -859,6 +859,7 @@ model SyncJob {
 
 // Opt-in pilot communications. All delivery receipts are mock-only until review.
 model CommunicationPreference {
+  feedbackAfterTraining Boolean @default(false)
   userId String @id
   primaryChannel String @default("app")
   paused Boolean @default(true)
@@ -928,6 +929,7 @@ model TelegramCoachingUpdate {
 
 // Dedicated, explicit manual Garmin email consent. Legacy reminder flags never enable it.
 model ManualWorkoutEmailPreference {
+  eveningPreview Boolean @default(false)
   userId String @id
   enabled Boolean @default(false)
   daily Boolean @default(false)

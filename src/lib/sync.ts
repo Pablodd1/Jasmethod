@@ -12,7 +12,7 @@ import * as api from "./importers";
 import { effectivePrescription } from "./effective-prescription";
 import { SessionResolutionError } from "./canonical-session";
 import { intervalsConnectorEnabled, INTERVALS_DISABLED_MESSAGE, stravaConnectorEnabled, STRAVA_DISABLED_MESSAGE } from "./capabilities";
-import { currentOrReportedWorkoutWhere } from "./calendar-workouts";
+import { currentOrReportedWorkoutWhere, requiresNolioReview } from "./calendar-workouts";
 
 export interface SyncResult {
   provider: string;
@@ -277,14 +277,16 @@ export async function syncUserConnectors(
           ]);
           let approvedRevision: string | null = null;
           try { approvedRevision = approval?.after ? JSON.parse(approval.after).revision : null; } catch { /* no approval evidence */ }
-          const ready = resolved?.canonical.verdict === "ready" && w.approved && approvedRevision === resolved.canonical.revision;
+          const matched = !!resolved && (!requiresNolioReview(userId, w) ||
+            await (await import("./notification-plan")).notificationPlanMatches(userId, w, resolved.canonical));
+          const ready = matched && resolved?.canonical.verdict === "ready" && w.approved && approvedRevision === resolved.canonical.revision;
           const language = manualEmailLanguage(deliveryUser.language);
           const shareGuidance = !!language && !!emailPref?.calendarGuidance && eligibleManualEmail(emailPref, deliveryUser.email) && emailPref.timezone === deliveryUser.timezone;
           const session = ready ? resolved!.canonical : null;
           const workoutDate = dateKey(w.date, user.timezone);
           const appUrl = `${(process.env.NEXT_PUBLIC_APP_URL || "https://jasmiamimethod.fit").replace(/\/$/, "")}/daily?sessionId=${encodeURIComponent(w.id)}&date=${workoutDate}`;
           const placeholder = manualWorkoutCalendarPlaceholder(deliveryUser.language, !!ready, appUrl);
-          const plannedSteps = !ready && shareGuidance
+          const plannedSteps = matched && !ready && shareGuidance
             ? plannedWorkoutDeliverySteps(w, userId, deliveryUser.timezone, language!)
             : [];
           const plannedDescription = language === "es"

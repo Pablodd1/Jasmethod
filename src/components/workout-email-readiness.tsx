@@ -24,6 +24,7 @@ export function WorkoutEmailReadiness({health,unavailable,es=false,onRetry}:{hea
     email_language_unsupported:text("Reviewed workout emails currently support English and Spanish.","Los correos revisados de entrenamientos admiten actualmente inglés y español."),
   };
   const status:Record<string,string>={queued:text("Queued","En cola"),sending:text("Outcome not yet confirmed","Resultado aún sin confirmar"),accepted:text("Provider accepted","Aceptado por el proveedor"),unknown:text("Outcome unknown; no automatic resend","Resultado desconocido; sin reenvío automático"),rejected:text("Provider rejected","Rechazado por el proveedor"),cancelled:text("Cancelled","Cancelado"),superseded:text("Superseded revision","Revisión sustituida")};
+  status.review = text("Held for Nolio calendar and activity review", "En espera de revisión de calendario y actividad en Nolio");
   return <section className="card space-y-3" aria-label={text("Workout email readiness","Estado del correo de entrenamientos")}>
     <h2 className="font-bold text-lg">{text("Workout email","Correo de entrenamientos")}</h2>
     <p className="text-sm">{text("Email uses its own verification, consent and worker. Google Calendar and Telegram connections are separate.","El correo tiene su propia verificación, consentimiento y programador. Google Calendar y Telegram son conexiones independientes.")}</p>

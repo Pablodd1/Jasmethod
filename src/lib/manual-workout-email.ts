@@ -18,7 +18,9 @@ export function manualEmailKey(userId: string, sessionId: string, revision: stri
 export function parseManualEmailSettings(value: unknown) {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw Error("Invalid preferences");
   const b = value as Record<string, unknown>;
-  if (Object.keys(b).some(k => !["enabled", "daily", "revisions", "timezone", "minuteOfDay", "leadMinutes", "consentVersion", "calendarGuidance"].includes(k))) throw Error("Unknown preference");
+  if (Object.keys(b).some(k => !["enabled", "daily", "revisions", "timezone", "minuteOfDay", "leadMinutes", "consentVersion", "calendarGuidance", "eveningPreview"].includes(k))) throw Error("Unknown preference");
+  if (b.eveningPreview !== undefined && typeof b.eveningPreview !== "boolean") throw Error("Choose a preview schedule");
+  if (b.enabled && b.eveningPreview && !b.daily) throw Error("Choose daily mail for previews");
   for (const k of ["enabled", "daily", "revisions"]) if (typeof b[k] !== "boolean") throw Error(`Choose ${k}`);
   if (b.calendarGuidance !== undefined && typeof b.calendarGuidance !== "boolean") throw Error("Choose calendar guidance");
   if (b.enabled && (!b.daily && !b.revisions)) throw Error("Choose an email purpose");
@@ -27,7 +29,8 @@ export function parseManualEmailSettings(value: unknown) {
   try { new Intl.DateTimeFormat("en", { timeZone: b.timezone }).format(); } catch { throw Error("Choose an IANA timezone"); }
   if (!Number.isInteger(b.minuteOfDay) || Number(b.minuteOfDay) < 0 || Number(b.minuteOfDay) > 1439) throw Error("Choose a local send time");
   if (!Number.isInteger(b.leadMinutes) || Number(b.leadMinutes) < 30 || Number(b.leadMinutes) > 720) throw Error("Lead time must be 30–720 minutes");
-  return { calendarGuidance: b.calendarGuidance === true, enabled: b.enabled as boolean, daily: b.daily as boolean, revisions: b.revisions as boolean, timezone: b.timezone, minuteOfDay: b.minuteOfDay as number, leadMinutes: b.leadMinutes as number };
+  return { ...(typeof b.eveningPreview === "boolean" && { eveningPreview: b.eveningPreview }),
+    calendarGuidance: b.calendarGuidance === true, enabled: b.enabled as boolean, daily: b.daily as boolean, revisions: b.revisions as boolean, timezone: b.timezone, minuteOfDay: b.minuteOfDay as number, leadMinutes: b.leadMinutes as number };
 }
 export function eligibleManualEmail(pref: { enabled: boolean; recipient: string | null; verifiedAt: Date | null; consentVersion: string | null; consentAt: Date | null }, email: string) {
   return pref.enabled && pref.recipient === email && !!pref.verifiedAt && !!pref.consentAt && pref.consentVersion === MANUAL_EMAIL_CONSENT;
