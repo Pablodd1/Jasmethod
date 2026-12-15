@@ -14,6 +14,7 @@ datasource db {
 // ---------- IDENTITY ----------
 
 model User {
+  nolioObservations NolioObservation[]
   activityStreams ActivityStream[]
   accountSmokeReceipts AccountSmokeReceipt[]
   accountSmokeTelegram AccountSmokeTelegram?
@@ -709,6 +710,21 @@ model WebhookEvent {
   receivedAt DateTime @default(now())
   processedAt DateTime?
   @@unique([provider, eventId])
+}
+
+// Private, short-lived review inbox. Never treated as a completed Workout or an AI input.
+model NolioObservation {
+  key         String @id
+  userId      String
+  ownerHash   String
+  day         String
+  sessionId   String?
+  observedAt  DateTime @default(now())
+  expiresAt   DateTime
+  encrypted   String
+  user        User @relation(fields:[userId],references:[id],onDelete:Cascade)
+  @@index([userId,ownerHash,day])
+  @@index([expiresAt])
 }
 
 // ---------- SCHEDULED TESTING (FTP/LTHR/CP benchmarks) ----------

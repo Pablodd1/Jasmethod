@@ -2,7 +2,8 @@ import { createHash, createHmac } from "node:crypto";
 
 type Config = { clientId: string; clientSecret: string; redirectUri: string };
 const base = "https://www.nolio.io";
-const scopes = ["planned:read", "planned:write", "settings:read"];
+const scopes = ["planned:read", "planned:write", "settings:read",
+  ...(process.env.ENABLE_NOLIO_RESULTS === "true" && process.env.NOLIO_WEBHOOK_SECRET ? ["real:read"] : [])];
 
 function verifier(cfg: Config, state: string) {
   return createHmac("sha256", cfg.clientSecret)
