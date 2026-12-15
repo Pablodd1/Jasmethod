@@ -8,7 +8,7 @@ type Remote={id:string;day:string;slot?:string;title:string;seconds:number|null;
 type Week={day:string;timezone:string;zone?:string;connected:boolean;canReview:boolean;importEnabled?:boolean;
   results?:{day:string;source:string|null;sessionId:string|null;observedAt:string;seconds:number|null;meters:number|null;restricted:boolean;rpe:number|null}[];
   sessions:Session[];remote?:Remote[];history:number;rest:string[];events?:{day:string;title:string}[]};
-type Review={expires:number;confirm:string;preview:{before:Session|null;sportName:string;description:string;events:string[];
+type Review={expires:number;confirm:string|null;preview:{before:Session|null;sportName:string;description:string;events:string[];reviewOnly:boolean;completion:"unknown"|"no_linked_result";
   plan:{title:string;durationMin:number;steps:{name:string;zone:string;seconds:number}[]}}};
 
 export function NolioReview({athleteId,es,onRefresh}:{athleteId?:string;es:boolean;onRefresh?:()=>void}) {
@@ -109,8 +109,15 @@ export function NolioReview({athleteId,es,onRefresh}:{athleteId?:string;es:boole
           <ol className="list-decimal pl-5">{preview.preview.plan.steps.map((s,i)=><li key={i}>{s.name} · {s.seconds} s · RPE {OPEN_TARGET_RPE[Number(s.zone.slice(1))]}</li>)}</ol>
           {preview.preview.events.map((name,i)=><p key={i}>{t("Calendar notice","Aviso")} · {name}</p>)}
           <p className="whitespace-pre-wrap">{preview.preview.description}</p>
-          <p>{t("This saves a pending plan in JMM only. No provider change, training clearance or device delivery.","Solo se guardará en JMM para revisión. Sin cambios externos, autorización ni envío al reloj.")}</p>
-          <button type="button" className="btn-primary" onClick={()=>request("bind")}>{t("Confirm import into JMM","Confirmar importación a JMM")}</button>
+          <p>{preview.preview.completion==="unknown"
+            ? t("Recorded activity unknown. Review the actual calendar.","Actividad realizada desconocida. Revisa el calendario de actividad.")
+            : t("No linked result found. Review unmatched activities separately.","Sin resultado vinculado. Revisa por separado las actividades sin vincular.")}</p>
+          {preview.preview.reviewOnly
+            ? <p role="status">{t("Preview only. A same-day import requires permission to check for linked results.","Solo vista previa. Para importar hoy se necesita permiso para consultar resultados vinculados.")}</p>
+            : <>
+              <p>{t("This saves a pending plan in JMM only. No provider change, training clearance or device delivery.","Solo se guardará en JMM para revisión. Sin cambios externos, autorización ni envío al reloj.")}</p>
+              <button type="button" className="btn-primary" onClick={()=>request("bind")}>{t("Confirm import into JMM","Confirmar importación a JMM")}</button>
+            </>}
         </div>}
       </fieldset>}
     </>}

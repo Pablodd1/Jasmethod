@@ -14,6 +14,21 @@ const retention=6*86400000;
 const activity=/^trn_[A-Za-z0-9]+$/;
 const ownerId=/^usr_[A-Za-z0-9]+$/;
 
+// A result may predate the webhook grant. Look up the exact planned ID only.
+// A missing match is never proof of rest or clearance to exercise.
+export async function checkNolioCompletion(token:string,owner:string,scope:string|null,id:string) {
+  if(!enabled()||!mayRead(scope))return "unknown";
+  if(!remoteId.test(id))throw new ApiError("Invalid planned identity.",409);
+  const params=new URLSearchParams({planned:id,fields:"planned,user",limit:"1"});
+  const page=await nolioRequest(token,"real/trainings/?"+params);
+  if(!Array.isArray(page.data)||page.data.some((r:{user?:string;planned?:string})=>r?.user!==owner||r?.planned!==id))
+    throw new ApiError("Unable to confirm which session this result belongs to.",409);
+  if(page.data.length)
+    throw new ApiError("Nolio already links a recorded activity to this plan. Review the result before scheduling more work.",409);
+  if(page.has_more!==false)throw new ApiError("Incomplete result check. Review the provider calendar first.",409);
+  return "no_linked_result";
+}
+
 export async function receiveNolioEvent(req:Request) {
   const secret=process.env.NOLIO_WEBHOOK_SECRET;
   if(!secret||!process.env.TOKEN_ENCRYPTION_KEY)throw new ApiError("Webhook disabled.",503);
@@ -76,8 +91,8 @@ export async function readNolioResult(userId:string,payload:{ref?:string;ownerHa
   if(link?.status!=="connected"||!mayRead(link.scope)||!link.externalRef||hash(link.externalRef)!==payload.ownerHash)return;
   const id=decryptSecret(payload.ref);
   if(!activity.test(id))throw new ApiError("Invalid provider result.");
-  const {token,owner}=await nolioAuthorization(userId);
-  if(owner!==link.externalRef)return;
+  const {token,owner,scope}=await nolioAuthorization(userId);
+  if(owner!==link.externalRef||!mayRead(scope))return;
   const row=await nolioRequest(token,"real/trainings/"+id+"/");
   if(row.user!==owner||row.id!==id||typeof row.date_start!=="string")throw new ApiError("Result identity mismatch.",409);
   const day=row.date_start;

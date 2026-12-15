@@ -9,6 +9,7 @@ This change needs a separate release decision. Keep the pilot to one consenting 
 - Leave `ENABLE_NOLIO_RECONCILIATION` off until permission to store the coach-reviewed plan and audit history is confirmed. Turning it on permits single-session previews and confirmed imports. The comparison itself is read-only.
 - Leave `ENABLE_NOLIO_RESULTS` off until permitted sources, retention, deletion and logging have been reviewed. Configure the webhook signing secret and token encryption through the operator. Reauthorize with `real:read` for the completed-workout feature. Confirm the actual signed event format on a test account.
 - Publication uses the existing connector independently. Review each athlete's per-sport opt-in and pause it before any manual calendar repair. Check outstanding submissions before changing delivery routes.
+- With result access, the import and replacement paths query the exact planned ID on preview and confirmation. A linked result stops the change. Without that grant, same-day imports are preview-only and same-day or past replacements are held. Check unlinked activities separately.
 
 ## One round trip
 

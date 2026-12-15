@@ -13,7 +13,7 @@ export async function nolioAuthorization(userId: string) {
       if (!link?.tokenEnc || !link.externalRef || link.status !== "connected")
         throw new ApiError("Connect your Nolio account first.", 409);
       if (link.expiresAt && link.expiresAt.getTime() > Date.now() + 60000)
-        return { token: decryptSecret(link.tokenEnc), owner: link.externalRef };
+        return { token: decryptSecret(link.tokenEnc), owner: link.externalRef, scope:link.scope, publishing:link.nolioPublishing };
       const client = process.env.NOLIO_CLIENT_ID,
         secret = process.env.NOLIO_CLIENT_SECRET;
       if (!client || !secret || !link.refreshEnc)
@@ -54,7 +54,7 @@ export async function nolioAuthorization(userId: string) {
         },
       });
       if(!refreshed.count) throw new ApiError("Connection changed. Check authorization again.",409);
-      return { token: String(next.access_token), owner: link.externalRef };
+      return { token: String(next.access_token), owner: link.externalRef, scope:typeof next.scope==="string" ? next.scope : link.scope, publishing:link.nolioPublishing };
     },
     { timeout: 15000 },
   );

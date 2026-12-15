@@ -6,6 +6,7 @@ import { effectivePrescription } from "./effective-prescription";
 import { buildUniversalWorkoutCard } from "./universal-workout-card-server";
 import { nolioWorkoutPreview } from "./nolio-workout-preview";
 import { nolioAuthorization, nolioRequest } from "./nolio-client";
+import { checkNolioCompletion } from "./nolio-results";
 
 import { individual, remoteId, verifiedNolioDetail, requireNolioAssignment } from "./nolio-contract";
 type Receipt = {
@@ -85,7 +86,19 @@ export async function publishNolioWorkout(input: {
     card,
     workout.startTime,
   ).preview;
-  const { token, owner } = await nolioAuthorization(input.userId);
+  const { token, owner, scope, publishing } = await nolioAuthorization(input.userId);
+  if(input.auto && (input.worker || input.actorId!==input.userId))
+    throw new ApiError("Only the connected athlete can enable automatic publishing.",403);
+  const enableSport = async () => {
+    const prefs=JSON.parse(publishing||"{}");
+    const sports=prefs.owner===owner?prefs.sports:{};
+    const changed=await prisma.connector.updateMany({
+      where:{userId:input.userId,provider:"nolio",externalRef:owner,status:"connected",nolioPublishing:publishing},
+      data:{nolioPublishing:JSON.stringify({owner,sports:{...sports,[session.sport]:input.sport}})},
+    });
+    if(!changed.count)
+      throw new ApiError("Workout verified, but the connection or preference changed. Check automatic publishing.",409);
+  };
   let previous: Receipt | null = workout.nolioReceipt
     ? JSON.parse(workout.nolioReceipt)
     : null;
@@ -185,7 +198,7 @@ export async function publishNolioWorkout(input: {
     });
     if (!repaired.count)
       throw new ApiError("Publication changed. Refresh the workout.", 409);
-    return { status: "verified", id: remote.id };
+    return { status: "verified", id: remote.id, preferenceUnchanged:input.auto===true };
   }
   if (!previous && input.existingId) {
     if (await prisma.workout.findFirst({where:{nolioRemoteId:input.existingId},select:{id:true}}))
@@ -238,6 +251,20 @@ export async function publishNolioWorkout(input: {
     if (previous.digest === digest) {
       if (!verifiedNolioDetail(remote,body,owner,previous.id!))
         throw new ApiError("The linked workout differs from the approved session. Review the calendar.",409);
+      if(input.auto){
+        // An existing verified copy only needs a preference change, never a second PATCH.
+        const secret=process.env.TOKEN_ENCRYPTION_KEY;
+        if(!secret)throw new ApiError("Publishing verification unavailable.",503);
+        const expires=input.confirm?input.expires:Date.now()+600000;
+        const confirm=createHmac("sha256",secret).update(JSON.stringify([
+          "nolio-opt-in-v1",input.userId,digest,previous.id,remote.revision,publishing,mapped.name,expires,
+        ])).digest("hex");
+        if(!input.confirm)return {status:"preview",confirm,expires,preferenceOnly:true,
+          description:body.name,summary:session.sport+" → "+mapped.name};
+        if(!expires||!Number.isSafeInteger(expires)||expires<Date.now()||expires>Date.now()+600000||confirm!==input.confirm)
+          throw new ApiError("Review the publishing preference again.",409);
+        await enableSport();
+      }
       return { status:"verified", id:previous.id };
     }
     // Do not flatten a coach's formatted notes, routes, or embedded media on update.
@@ -247,6 +274,10 @@ export async function publishNolioWorkout(input: {
       throw new ApiError("Existing coach notes or formatting need a side-by-side review before replacement.",409);
     if (remote.moment || (remote.time && identity.timezone !== session.timezone))
       throw new ApiError("Review the existing time and AM/PM slot before replacing this session.",409);
+    const completion=await checkNolioCompletion(token,owner,scope,previous.id!);
+    if(completion==="unknown" && (remote.date_start<=dateKey(new Date(),identity.timezone) ||
+        remote.date_start<=dateKey(new Date(),session.timezone)))
+      throw new ApiError("Check for a recorded result before replacing a same-day or earlier session.",409);
     replaces = remote.summary;
 
   } else {
@@ -309,6 +340,7 @@ export async function publishNolioWorkout(input: {
     previous?.revision ?? null,
     checked.summary,
     input.auto === true,
+    input.auto ? publishing : null,
   ])).digest("hex");
   if (!input.confirm)
     return {
@@ -420,30 +452,7 @@ export async function publishNolioWorkout(input: {
     },
   });
   if (!verified.count) throw new ApiError("Local approval changed while publishing. Reconcile this session.",409);
-  if (input.auto)
-    await prisma.$transaction(
-      async (tx) => {
-        const link = await tx.connector.findUniqueOrThrow({
-          where: {
-            userId_provider: { userId: input.userId, provider: "nolio" },
-          },
-        });
-        if (link.externalRef !== owner || link.status !== "connected")
-          throw new ApiError("Nolio connection changed.", 409);
-        const prefs = JSON.parse(link.nolioPublishing || "{}");
-        const sports = prefs.owner === owner ? prefs.sports : {};
-        await tx.connector.update({
-          where: { id: link.id },
-          data: {
-            nolioPublishing: JSON.stringify({
-              owner,
-              sports: { ...sports, [session.sport]: input.sport },
-            }),
-          },
-        });
-      },
-      { isolationLevel: "Serializable" },
-    );
+  if (input.auto) await enableSport();
   return { status: "verified", id: read.id };
 
 }

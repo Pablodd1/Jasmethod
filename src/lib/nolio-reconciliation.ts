@@ -10,7 +10,7 @@ import {individual,localSlot,remoteId,seconds,targetOf} from "./nolio-contract";
 import {nolioAuthorization,nolioRequest} from "./nolio-client";
 import {workoutRevision,validateWorkoutType} from "./workout-update";
 import {baseWorkout} from "./prescription";
-import {resultsForReview} from "./nolio-results";
+import {checkNolioCompletion,resultsForReview} from "./nolio-results";
 
 type Person = {id:string;timezone:string};
 type RecordData = Record<string,any>;
@@ -44,11 +44,11 @@ function localSummary(w:Workout,timezone:string) {
     remoteRevision:receipt?.revision??base?.bindingRevision??null};
 }
 async function connected(athlete:Person) {
-  const {token,owner}=await nolioAuthorization(athlete.id);
+  const {token,owner,scope}=await nolioAuthorization(athlete.id);
   const identity=await nolioRequest(token,"me/");
   if (identity.id!==owner || typeof identity.timezone!=="string" || !identity.timezone)
     throw new ApiError("Review the identity and time zone of the connected account.",409);
-  return {token,owner,zone:identity.timezone as string};
+  return {token,owner,scope,zone:identity.timezone as string};
 }
 async function list(token:string,kind:string,day:string,days:number) {
   const query=new URLSearchParams({date_from:day,date_to:addDaysKey(day,days-1),limit:"100"});
@@ -120,7 +120,7 @@ export async function reconcilePlan(actorId:string,athlete:Person,input:RecordDa
      typeof sport!=="string"||typeof type!=="string"||typeof indoor!=="boolean"||
      day<dateKey(new Date(),athlete.timezone)) throw new ApiError("Select one upcoming session.");
   const dates=range(day,athlete.timezone,1);
-  const {token,owner,zone}=await connected(athlete);
+  const {token,owner,scope,zone}=await connected(athlete);
   const [r,rows,notes,races,sports]=await Promise.all([
     nolioRequest(token,"planned/trainings/"+id+"/"),list(token,"trainings",day,1),
     list(token,"notes",day,1),list(token,"competitions",day,1),
@@ -130,6 +130,11 @@ export async function reconcilePlan(actorId:string,athlete:Person,input:RecordDa
      (zone!==athlete.timezone&&r.time)||typeof sportName!=="string"||sports.has_more!==false)
     throw new ApiError("Check the provider, sport, time zone and exact session again.",409);
   const plan=reviewedPlan(r,sport,type);
+  const completion=await checkNolioCompletion(token,owner,scope,id);
+  const now=new Date();
+  const reviewOnly=completion==="unknown" && (day<=dateKey(now,athlete.timezone)||day<=dateKey(now,zone));
+  if(input.action==="bind" && reviewOnly)
+    throw new ApiError("Same-day import needs a fresh authorized check for linked results.",409);
   const prescription={...plan,verdict:"planned",planningStatus:"provisional",reviewedImport:true};
   const validate=canonicalSession({athleteId:athlete.id,workout:{...plan,id:sessionId||"preview",userId:athlete.id},
     prescription,dateLocal:day,timezone:athlete.timezone});
@@ -152,13 +157,13 @@ export async function reconcilePlan(actorId:string,athlete:Person,input:RecordDa
       !(w.startTime||baseWorkout(w)?.moment) || !!w.startTime!==!!plan.startTime || !(plan.startTime||plan.moment) || (w.startTime??baseWorkout(w)?.moment)===(plan.startTime??plan.moment))))
       throw new ApiError("Resolve the other local session first. A double needs distinct times or slots.",409);
     const before=row?localSummary(row,athlete.timezone):null;
-    const preview={before,plan,indoor,day,zone,timezone:athlete.timezone,sportName,
+    const preview={before,plan,indoor,day,zone,timezone:athlete.timezone,sportName,completion,reviewOnly,
       description:r.description,events:[...notes,...races].map(e=>e.name),
       other:current.filter(w=>w.id!==sessionId).map(w=>localSummary(w,athlete.timezone))};
     const expires=input.action==="preview"?Date.now()+600000:input.expires;
     const digest=createHmac("sha256",key).update(JSON.stringify(["nolio-bind-v1",actorId,athlete.id,owner,id,
       r.revision,active,rows.map(x=>[x.id,x.revision]),preview,expires])).digest("hex");
-    if(input.action==="preview")return {status:"preview",preview,expires,confirm:digest};
+    if(input.action==="preview")return {status:"preview",preview,expires,confirm:reviewOnly?null:digest};
     if(input.action!=="bind"||input.confirm!==digest||!Number.isSafeInteger(expires)||expires<Date.now()||expires>Date.now()+600000)
       throw new ApiError("Preview expired or changed. Review the fresh comparison.",409);
     if(row) {
