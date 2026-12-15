@@ -8,6 +8,21 @@ type Pose = {
   name:Caption; muscles:Caption; cue:Caption;
 };
 const poses = new Map<string,Pose>([
+  ["Wall slide", {
+    name:["Wall slide","Deslizamiento en pared"], muscles:["Shoulders and upper back","Hombros y espalda alta"],
+    cue:["Slide your arms only through a comfortable range.","Desliza los brazos solo hasta donde resulte cómodo."],
+    head:[67,25],body:"M65 38L65 61",arms:"M65 38L86 36L91 10",legs:"M65 61L69 80L65 99H77",support:"M96 5V102"
+  }],
+  ["Prone scapular retraction", {
+    name:["Prone scapular retraction","Retracción escapular boca abajo"], muscles:["Upper back","Espalda alta"],
+    cue:["Draw your shoulder blades together gently. Keep your neck relaxed.","Acerca suavemente los omóplatos y relaja el cuello."],
+    head:[95,92],body:"M82 92L53 94",arms:"M81 90L64 87L48 90",legs:"M53 94L32 97L13 98L6 101"
+  }],
+  ["Side-lying hip raise", {
+    name:["Side-lying hip raise · setup","Elevación de cadera de lado · inicio"], muscles:["Hips and trunk","Cadera y tronco"],
+    cue:["Start on your side. Use the support and range reviewed with your coach.","Empieza de lado. Usa el apoyo y el recorrido acordados con tu entrenador."],
+    head:[91,81],body:"M79 87L51 96",arms:"M78 86L91 99L102 88M76 83L62 80L53 87",legs:"M51 96L31 98L11 99M51 91L31 92L10 93"
+  }],
   ["Standing calf raise", {
     name:["Standing calf raise","Elevación de talones"], muscles:["Calves","Pantorrillas"],
     cue:["Rise slowly, then lower your heels with control.","Sube despacio y baja los talones con control."],
