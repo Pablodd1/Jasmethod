@@ -34,7 +34,7 @@ test("step guides use only matching dated run/bike HR and name maximum versus th
 test("mechanical bike work and estimated metabolic energy remain distinct; unknown when neither", () => {
   const steps = [{ seconds: 900, zone: "z2" }, { seconds: 1200, zone: "z4" }, { seconds: 600, zone: "z1" }];
   const b = sessionEnergy(steps, "bike", full, 60);
-  assert.equal(b.method, "power"); assert.ok(b.workKj! > 400 && b.workKj! < 600, String(b.workKj)); assert.equal(b.kcal, b.workKj);
+  assert.equal(b.method, "power"); assert.ok(b.workKj! > 400 && b.workKj! < 600, String(b.workKj)); assert.equal(b.kcal, 433);
   assert.ok(b.highIntensityPct! > 50); assert.ok(b.carbsBurnedG! > 60); assert.equal(b.carbsIntakeTargetG, 45);
   const r = sessionEnergy(steps, "run", { weightKg: 70 }, 20);
   assert.equal(r.method, "met-estimate"); assert.equal(r.workKj,null); assert.equal(r.kjPerHour,null); assert.equal(r.highIntensityKj,null); assert.equal(r.metabolicKj,kcalToKj(r.kcal!));

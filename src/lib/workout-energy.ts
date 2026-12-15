@@ -9,10 +9,8 @@
 //    unavailable rather than assigning a generic threshold or a sport offset.
 //
 // 2. ENERGY: mechanical work and metabolic energy are different quantities.
-//    - Bike with FTP: mechanical work kJ = Σ watts × seconds / 1000 (what a power
-//      meter reports). Gross efficiency ≈ 20–25% ⇒ 1 kJ of work ≈ 1 kcal burned
-//      (Jeukendrup 2004; Coyle 1992).
-//    - Without power: energy estimated from sport × zone METs × body mass
+//    - Bike with FTP: planned mechanical work in kJ = Σ watts × seconds / 1000.
+//    - Independent of mechanical work: energy estimated from sport × zone METs × body mass
 //      (Ainsworth 2011 Compendium) in kcal. Metabolic kJ = kcal × 4.184 (NIST
 //      SP 811). This is never substituted for mechanical work or compared to it.
 //    - Carbohydrate burned: kcal × CHO fraction by intensity (Romijn 1993;
@@ -133,7 +131,8 @@ function stepEnergy(step: GuideStep, sport: string, p: GuideProfile | null | und
   if ((sport === "bike") && p?.ftp) {
     const mid = z === 1 ? POWER_ZONE_UPPER_FACTORS[1] * 0.8 : (POWER_ZONE_UPPER_FACTORS[z - 1] + POWER_ZONE_UPPER_FACTORS[Math.min(6, z)]) / 2;
     const kj = Math.round((p.ftp * mid * step.seconds) / 1000);
-    return { kj, kcal: kj, method: "power" }; // gross efficiency ~24% ⇒ kJ work ≈ kcal
+    const kcal = p.weightKg && p.weightKg > 0 ? Math.round(MET.bike[z] * p.weightKg * h) : null;
+    return { kj, kcal, method: "power" };
   }
   if (p?.weightKg) {
     const met = (MET[sport] ?? MET.hyrox)[z];
@@ -157,21 +156,21 @@ export function sessionEnergy(steps: GuideStep[], sport: string, p: GuideProfile
       carbsIntakeTargetG: carbsPerHour != null ? Math.round(carbsPerHour * hours) : null, carbsReplacedPct: null, fluidPlanMl: p?.sweatRateMlH ? Math.round(p.sweatRateMlH * hours * 0.7) : null, hydrationNote, recoveryCarbNote: null,
       note: T("Energy is unavailable without a suitable reference. Weight supports a metabolic estimate; bike power targets support estimated mechanical work.", "Energía no disponible sin una referencia adecuada. El peso permite estimar energía metabólica; los objetivos de potencia en bici permiten estimar trabajo mecánico.") };
   }
-  const workKj = method === "power" ? per.reduce((a, x) => a + x.e.kj!, 0) : null, kcal = per.reduce((a, x) => a + (x.e.kcal ?? 0), 0);
+  const workKj = method === "power" ? per.reduce((a, x) => a + x.e.kj!, 0) : null, kcal = per.some(x=>x.e.kcal==null) ? null : per.reduce((a, x) => a + x.e.kcal!, 0);
   const highIntensityKj = method === "power" ? per.filter(x => Z(x.s.zone) >= 4).reduce((a, x) => a + x.e.kj!, 0) : null;
-  const carbsBurnedG = Math.round(per.reduce((a, x) => a + ((x.e.kcal ?? 0) * CHO_FRACTION[Z(x.s.zone)]) / 4, 0));
+  const carbsBurnedG = kcal==null ? null : Math.round(per.reduce((a, x) => a + ((x.e.kcal ?? 0) * CHO_FRACTION[Z(x.s.zone)]) / 4, 0));
   const carbsIntakeTargetG = carbsPerHour != null ? Math.round(carbsPerHour * hours) : null;
-  const recoveryCarbNote = carbsBurnedG >= 200
+  const recoveryCarbNote = carbsBurnedG != null && carbsBurnedG >= 200
     ? T(`~${carbsBurnedG} g carbohydrate used. If you train hard again within 24 h, eat ~1.0–1.2 g/kg/h of carbohydrate for the first 4 h, plus ~0.3 g/kg protein.`, `~${carbsBurnedG} g de carbohidrato usados. Si vuelves a entrenar duro en <24 h, come ~1,0–1,2 g/kg/h de carbohidrato las primeras 4 h, más ~0,3 g/kg de proteína.`)
     : null;
   return {
-    version: "energy-v2", method, workKj, metabolicKj:kcalToKj(kcal), kcal,
+    version: "energy-v2", method, workKj, metabolicKj:kcal==null?null:kcalToKj(kcal), kcal,
     kjPerHour: workKj != null ? Math.round(workKj / hours) : null, kjPerKg: workKj != null && p?.weightKg ? Math.round((workKj / p.weightKg) * 10) / 10 : null,
     highIntensityKj, highIntensityPct: workKj && highIntensityKj != null ? Math.round((highIntensityKj / workKj) * 100) : null,
     carbsBurnedG, carbsIntakeTargetG, carbsReplacedPct: carbsIntakeTargetG != null && carbsBurnedG ? Math.round((carbsIntakeTargetG / carbsBurnedG) * 100) : null,
     fluidPlanMl: p?.sweatRateMlH ? Math.round(p.sweatRateMlH * hours * 0.7) : null, hydrationNote, recoveryCarbNote,
     note: method === "power"
-      ? T("Estimated mechanical work from planned bike power, not measured execution. Metabolic energy assumes approximately 1 kcal per mechanical kJ; individual efficiency varies. These energy types are not interchangeable.", "Trabajo mecánico estimado según la potencia prevista en bici, no una ejecución medida. La energía metabólica supone aproximadamente 1 kcal por kJ mecánico; la eficiencia individual varía. No son energías intercambiables.")
+      ? T("Mechanical work is estimated from planned bike power. A separate metabolic estimate uses body mass and METs when available.", "El trabajo mecánico se estima con la potencia planificada. La estimación metabólica usa el peso y los MET cuando están disponibles.")
       : T("Metabolic energy estimated from sport, zone and body weight; not a measurement. 1 kcal = 4.184 metabolic kJ. Mechanical work is unavailable and is not inferred from calories.", "Energía metabólica estimada según deporte, zona y peso; no es una medición. 1 kcal = 4,184 kJ metabólicos. El trabajo mecánico no está disponible ni se deduce de calorías."),
   };
 }
