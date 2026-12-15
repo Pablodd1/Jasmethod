@@ -19,6 +19,7 @@ export function NolioPublish({
     [existing, setExisting] = useState("");
   const [preview, setPreview] = useState<{
     confirm: string;
+    expires: number;
     summary: string;
     description: string;
     replaces?: string;
@@ -44,6 +45,7 @@ export function NolioPublish({
                 sport,
                 auto,
                 existingId: existing || undefined,
+                expires: mode === "publish" ? preview?.expires : undefined,
                 confirm: mode === "publish" ? preview?.confirm : undefined,
               }),
             },
@@ -52,6 +54,7 @@ export function NolioPublish({
       if (!response.ok) throw new Error(value.error || "Request failed.");
       if (mode === "load") setSports(value.sports);
       else if (value.status === "choose_existing") {
+        setPreview(null);
         setSessions(value.sessions);
         setMessage(
           es
@@ -167,8 +170,8 @@ export function NolioPublish({
             onClick={() => request("publish")}
           >
             {es
-              ? "Publicar y sincronizar las próximas revisiones aprobadas"
-              : "Publish and sync future approved revisions"}
+              ? auto ? "Publicar y sincronizar próximas revisiones aprobadas" : "Publicar esta versión en Nolio"
+              : auto ? "Publish and sync future approved revisions" : "Publish this revision to Nolio"}
           </button>
         </>
       )}
