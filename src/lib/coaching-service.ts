@@ -1,7 +1,7 @@
 import { telegramWorkoutActionable, telegramWorkoutAttachments } from "./telegram-workout-attachments";
 import { dailyEnvironmentSummary } from "./daily-environment";
 import { unitsOf } from "./units";
-import { deliveryWorkoutPreview, plannedWorkoutDeliverySteps } from "./delivery-workout-preview";
+import { deliveryWorkoutPreview, isPrivateDraft, plannedWorkoutDeliverySteps } from "./delivery-workout-preview";
 import { readDeliveryWorkout } from "./delivery-session";
 import { notificationPlanMatches } from "./notification-plan";
 import { currentOrReportedWorkoutWhere, isCurrentWorkout, requiresNolioReview } from "./calendar-workouts";
@@ -119,10 +119,14 @@ function promptMessage(resolved: NonNullable<Awaited<ReturnType<typeof effective
   if (origin.protocol !== "https:" && !(origin.protocol === "http:" && ["localhost", "127.0.0.1"].includes(origin.hostname))) throw new ApiError("Invalid application origin");
   const path = `${origin.origin}/daily?sessionId=${encodeURIComponent(c.id)}`;
   // Exclude health/restriction reasons, free-form notes, name and body measurements.
-  const lines = [`JMM ${c.sport} · ${c.dateLocal}`];
+  const draft = purpose === "dailyPlan" && isPrivateDraft(resolved.workout);
+  const lines = [draft ? `JMM · ${c.dateLocal}` : `JMM ${c.sport} · ${c.dateLocal}`];
   if (purpose === "dailyPlan") {
     lines.push(`${language === "es" ? "Revisión" : "Revision"} · ${c.revision.slice(0, 8)}`);
-    if (resolved.workout.planned && resolved.workout.durationMin === 0) lines.push("Today has planned rest, not a missed workout. Review your daily recovery and private check-in in the app. Planned rest is not a report of completed rest.");
+    if (draft) lines.push(language === "es"
+      ? "Tu sesión está pendiente de revisión. No entrenes con un borrador. Consulta el plan aprobado con tu entrenador."
+      : "No cleared workout is available. Do not train from a draft. Confirm the approved plan with your coach.");
+    else if (resolved.workout.planned && resolved.workout.durationMin === 0) lines.push("Today has planned rest, not a missed workout. Review your daily recovery and private check-in in the app. Planned rest is not a report of completed rest.");
     else if (c.verdict !== "ready" || !workoutCleared) {
       const preview = deliveryWorkoutPreview(resolved.workout, { ...c, language }, now);
       lines.push("No cleared workout is available. Open your private daily check-in: sleep, energy, soreness, stress, symptoms and available time. Review the updated workout in the app before training.");
@@ -384,6 +388,7 @@ export async function runMockCoachingSchedule(now = new Date(), dependencies: {
       if (!pref[purpose]) continue;
       const sameDay = dateKey(w.date, pref.user.timezone) === schedule.day;
       if (purpose === "sessionFeedback") {
+        if (w.planned && !w.completed && !w.feedbackStatus && w.actualDurationMin == null && isPrivateDraft(w)) continue;
         // An elapsed time slot, an unlinked upload or a calendar entry cannot
         // establish execution. Keep next-day follow-up for missing reports.
         if (sameDay && (!pref.feedbackAfterTraining || !w.planned || w.durationMin <= 0 ||

@@ -2,15 +2,26 @@ import { dateKey } from './dates';
 import { savedWorkoutPreview } from './saved-workout-preview';
 import { stepEndpointLabel } from './plan-formats';
 
+// A provisional plan is useful inside JMM but should not look like the
+// athlete's assigned session in an external notification.
+export function isPrivateDraft(workout: { approved?: boolean; prescription?: unknown }) {
+ if (workout.approved === true) return false;
+ try {
+   const data = typeof workout.prescription === 'string'
+     ? JSON.parse(workout.prescription) : workout.prescription;
+   return data?.planningStatus === 'provisional';
+ } catch { return true; }
+}
+
 export type DeliveryWorkoutPreview = { heading: string; summary: string; caution: string; checkinLabel: string; steps?: string[] };
 
 /** Share only validated, read-only blocks. Never include stored names, notes,
  * actuals, health reasons, or numeric targets derived from athlete records. */
 function plannedDeliverySession(
- workout: { planned?: boolean; completed?: boolean; feedbackStatus?: string | null; prescription?: unknown } | null,
+ workout: { planned?: boolean; approved?: boolean; completed?: boolean; feedbackStatus?: string | null; prescription?: unknown } | null,
  athleteId: string, timezone: string,
 ) {
- if (!workout?.planned || workout.completed || workout.feedbackStatus) return null;
+ if (!workout?.planned || workout.completed || workout.feedbackStatus || isPrivateDraft(workout)) return null;
  let plannedWorkout;
  // Daily adaptations may encode a readiness decision. Publish only a
  // snapshot explicitly marked as planned, never the adapted prescription.
@@ -42,6 +53,7 @@ export function savedPlanEmailPreview(
  workout: Parameters<typeof deliveryWorkoutPreview>[0] & NonNullable<Parameters<typeof plannedDeliverySession>[0]>,
  athleteId: string, context: Parameters<typeof deliveryWorkoutPreview>[1], now: Date,
 ) {
+ if (isPrivateDraft(workout)) return null;
  const session = plannedDeliverySession(workout, athleteId, context.timezone);
  if (session && session.dateLocal !== context.dateLocal) return null;
  return deliveryWorkoutPreview(session ? {
