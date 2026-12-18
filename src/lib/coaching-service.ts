@@ -4,7 +4,7 @@ import { unitsOf } from "./units";
 import { deliveryWorkoutPreview, isPrivateDraft, plannedWorkoutDeliverySteps } from "./delivery-workout-preview";
 import { readDeliveryWorkout } from "./delivery-session";
 import { notificationPlanMatches } from "./notification-plan";
-import { currentOrReportedWorkoutWhere, isCurrentWorkout, requiresNolioReview } from "./calendar-workouts";
+import { currentOrReportedWorkoutWhere, hasWorkoutReport, isCurrentWorkout, requiresNolioReview } from "./calendar-workouts";
 import { sendTelegramCoaching, telegramCoachingConfigured, parseTelegramUpdate, boundedTelegramMessage } from "./telegram-coaching-transport";
 import type { CommunicationPreference, CoachingPrompt, Prisma } from "@prisma/client";
 import { prisma } from "./db";
@@ -388,7 +388,7 @@ export async function runMockCoachingSchedule(now = new Date(), dependencies: {
       if (!pref[purpose]) continue;
       const sameDay = dateKey(w.date, pref.user.timezone) === schedule.day;
       if (purpose === "sessionFeedback") {
-        if (w.planned && !w.completed && !w.feedbackStatus && w.actualDurationMin == null && isPrivateDraft(w)) continue;
+        if (w.planned && !hasWorkoutReport(w) && isPrivateDraft(w)) continue;
         // An elapsed time slot, an unlinked upload or a calendar entry cannot
         // establish execution. Keep next-day follow-up for missing reports.
         if (sameDay && (!pref.feedbackAfterTraining || !w.planned || w.durationMin <= 0 ||
