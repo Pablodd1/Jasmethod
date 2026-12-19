@@ -1,4 +1,5 @@
 import { prisma } from "./db";
+import { isPrivateDraft } from "./delivery-workout-preview";
 import { dayBounds } from "./dates";
 import { generateAndDeliverActivityReport } from "./activity-report";
 import type { Prisma } from "@prisma/client";
@@ -146,7 +147,11 @@ async function matchActivity(tx: any, userId: string, timezone: string, activity
     sport: activity.sport, date: { gte: start, lt: end },
   }});
   const best = selectUnambiguousPlan<any>(candidates, activity.durationMin);
-  if (best) await tx.workout.update({ where: { id: best.id },
+  // Keep drafts in the ambiguity check. Removing them first could make a
+  // second session appear to be the only match. Never credit a provisional
+  // draft on duration alone, even when this is the sole candidate.
+  if (!best || isPrivateDraft(best)) return;
+  await tx.workout.update({ where: { id: best.id },
     data: { completed: true, matchedPlanId: activity.id } });
 }
 
