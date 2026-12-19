@@ -1,5 +1,4 @@
 import { prisma } from "./db";
-import { isPrivateDraft } from "./delivery-workout-preview";
 import { dayBounds } from "./dates";
 import { generateAndDeliverActivityReport } from "./activity-report";
 import type { Prisma } from "@prisma/client";
@@ -150,7 +149,17 @@ async function matchActivity(tx: any, userId: string, timezone: string, activity
   // Keep drafts in the ambiguity check. Removing them first could make a
   // second session appear to be the only match. Never credit a provisional
   // draft on duration alone, even when this is the sole candidate.
-  if (!best || isPrivateDraft(best)) return;
+  if (!best) return;
+  if (!best.approved && best.prescription != null) {
+    // Imports also run without the notification stack. Keep legacy plans
+    // eligible, but abstain when a saved prescription cannot be verified.
+    try {
+      const plan = typeof best.prescription === "string"
+        ? JSON.parse(best.prescription) : best.prescription;
+      if (!plan || typeof plan !== "object" || Array.isArray(plan) ||
+          plan.planningStatus === "provisional") return;
+    } catch { return; }
+  }
   await tx.workout.update({ where: { id: best.id },
     data: { completed: true, matchedPlanId: activity.id } });
 }
