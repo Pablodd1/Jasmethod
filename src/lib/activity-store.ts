@@ -146,7 +146,21 @@ async function matchActivity(tx: any, userId: string, timezone: string, activity
     sport: activity.sport, date: { gte: start, lt: end },
   }});
   const best = selectUnambiguousPlan<any>(candidates, activity.durationMin);
-  if (best) await tx.workout.update({ where: { id: best.id },
+  // Keep drafts in the ambiguity check. Removing them first could make a
+  // second session appear to be the only match. Never credit a provisional
+  // draft on duration alone, even when this is the sole candidate.
+  if (!best) return;
+  if (!best.approved && best.prescription != null) {
+    // Imports also run without the notification stack. Keep legacy plans
+    // eligible, but abstain when a saved prescription cannot be verified.
+    try {
+      const plan = typeof best.prescription === "string"
+        ? JSON.parse(best.prescription) : best.prescription;
+      if (!plan || typeof plan !== "object" || Array.isArray(plan) ||
+          plan.planningStatus === "provisional") return;
+    } catch { return; }
+  }
+  await tx.workout.update({ where: { id: best.id },
     data: { completed: true, matchedPlanId: activity.id } });
 }
 
