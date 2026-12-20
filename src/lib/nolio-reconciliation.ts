@@ -97,18 +97,23 @@ export function reviewedPlan(r:RecordData,sport:string,type:string) {
   const phase:Record<string,string>={warmup:"warmup",work:"active",rest:"recovery",cooldown:"cooldown"};
   const steps=r.workout.map((n:RecordData)=>{
     const duration=seconds(n?.duration), t=targetOf(n);
-    const band=t?.type==="rpe"?OPEN_TARGET_RPE.indexOf(t.low):-1;
+    // Band is only for load limits. Never round the prescribed effort on display or export.
+    const band=t?.type==="rpe"?OPEN_TARGET_RPE.findIndex(v=>v>=t.low):-1;
     if(!Number.isSafeInteger(duration)||!duration||n.kind!=="step"||n.distance!=null||!Object.hasOwn(phase,n.intensity)||band<1||
        typeof n.comment!=="string"||!n.comment.trim()||n.comment.length>1000)
       throw new ApiError("This step needs manual coaching review. Only timed steps with supported RPE and instructions can be imported.",422);
-    return {name:n.comment,seconds:duration,phase:phase[n.intensity],zone:"z"+band,target:{type:"open"}};
+    return {name:n.comment,seconds:duration,phase:phase[n.intensity],zone:"z"+band,target:{type:"open",rpe:t!.low}};
   });
   const total=steps.reduce((s:number,x:{seconds:number})=>s+x.seconds,0);
   if(total%60||total>36000||seconds(r.duration)!==total||seconds(r.total_duration??r.duration)!==total)
     throw new ApiError("The step durations and full workout header must agree in whole minutes.",422);
   if(!["endurance","interval","tempo","threshold","recovery","strength","skill","mobility"].includes(type))
     throw new ApiError("Review the session purpose.",422);
-  return {sport,type:validateWorkoutType(type),title:r.name.replace(/^(?:#JASMM\s+)+/i,"").trim(),
+  const videos = Array.from(new Set(Array.from(String(r.description_html??"").matchAll(
+    /<iframe\s+src="(https:\/\/(?:player\.vimeo\.com\/video\/\d+|www\.youtube\.com\/embed\/[\w-]+))"/gi
+  ),m=>m[1])));
+  const instructions=[typeof r.description==="string"?r.description:"",...videos].filter(Boolean).join("\n");
+  return {instructions,sport,type:validateWorkoutType(type),title:r.name.replace(/^(?:#JASMM\s+)+/i,"").trim(),
     intensity:"z"+Math.max(...steps.map((s:{zone:string})=>Number(s.zone.slice(1)))),
     startTime:r.time??null,moment:r.moment??null,durationMin:total/60,steps};
 }
@@ -158,7 +163,7 @@ export async function reconcilePlan(actorId:string,athlete:Person,input:RecordDa
       throw new ApiError("Resolve the other local session first. A double needs distinct times or slots.",409);
     const before=row?localSummary(row,athlete.timezone):null;
     const preview={before,plan,indoor,day,zone,timezone:athlete.timezone,sportName,completion,reviewOnly,
-      description:r.description,events:[...notes,...races].map(e=>e.name),
+      description:plan.instructions,events:[...notes,...races].map(e=>e.name),
       other:current.filter(w=>w.id!==sessionId).map(w=>localSummary(w,athlete.timezone))};
     const expires=input.action==="preview"?Date.now()+600000:input.expires;
     const digest=createHmac("sha256",key).update(JSON.stringify(["nolio-bind-v1",actorId,athlete.id,owner,id,

@@ -9,7 +9,7 @@ type Week={day:string;timezone:string;zone?:string;connected:boolean;canReview:b
   results?:{day:string;source:string|null;sessionId:string|null;observedAt:string;seconds:number|null;meters:number|null;restricted:boolean;rpe:number|null}[];
   sessions:Session[];remote?:Remote[];history:number;rest:string[];events?:{day:string;title:string}[]};
 type Review={expires:number;confirm:string|null;preview:{before:Session|null;sportName:string;description:string;events:string[];reviewOnly:boolean;completion:"unknown"|"no_linked_result";
-  plan:{title:string;durationMin:number;steps:{name:string;zone:string;seconds:number}[]}}};
+  plan:{title:string;durationMin:number;steps:{name:string;zone:string;target:{rpe:number};seconds:number}[]}}};
 
 export function NolioReview({athleteId,es,onRefresh}:{athleteId?:string;es:boolean;onRefresh?:()=>void}) {
   const t=(en:string,sp:string)=>es?sp:en;
@@ -106,7 +106,7 @@ export function NolioReview({athleteId,es,onRefresh}:{athleteId?:string;es:boole
         <button className="btn-secondary" type="button" disabled={!sport||!type} onClick={()=>request("preview")}>{t("Preview only","Vista previa")}</button>
         {preview&&<div className="space-y-2">
           <p>{preview.preview.before?.title??t("New session","Nueva sesión")} → {preview.preview.plan.title} · {preview.preview.sportName} → {sport} ({type}) · {indoor?t("Indoor","Interior"):t("Outdoor","Exterior")} · {preview.preview.plan.durationMin} min</p>
-          <ol className="list-decimal pl-5">{preview.preview.plan.steps.map((s,i)=><li key={i}>{s.name} · {s.seconds} s · RPE {OPEN_TARGET_RPE[Number(s.zone.slice(1))]}</li>)}</ol>
+          <ol className="list-decimal pl-5">{preview.preview.plan.steps.map((s,i)=><li key={i}>{s.name} · {s.seconds} s · RPE {s.target?.rpe ?? OPEN_TARGET_RPE[Number(s.zone.slice(1))]}</li>)}</ol>
           {preview.preview.events.map((name,i)=><p key={i}>{t("Calendar notice","Aviso")} · {name}</p>)}
           <p className="whitespace-pre-wrap">{preview.preview.description}</p>
           <p>{preview.preview.completion==="unknown"
