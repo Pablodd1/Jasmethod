@@ -24,7 +24,7 @@ export type EditLang = "en" | "es";
 export interface EditableStep {
   name: string; phase: "warmup" | "active" | "recovery" | "cooldown"; zone: string; seconds: number;
   endpoint?: { type: "time"; seconds: number } | { type: string; [key: string]: unknown };
-  group?: string; note?: string; target?: { type: string; low?: number; high?: number };
+  group?: string; note?: string; target?: { type: string; rpe?: number; low?: number; high?: number };
   [key: string]: unknown;
 }
 export interface IntervalPatch { repeats?: number; repeatsDelta?: number; workSeconds?: number; restSeconds?: number; workZone?: number }
@@ -265,7 +265,7 @@ export function readIntensityCapZone(adaptation: unknown): number | null {
   return typeof cap === "string" && /^z[1-7]$/.test(cap) ? Number(cap.slice(1)) : null;
 }
 
-interface CanonicalLike { name: string; phase: EditableStep["phase"]; zone: string; seconds: number; endpoint: { type: string; [key: string]: unknown }; group?: string; note?: string; reps?: number; target: { type: string; low?: number; high?: number; source?: string } }
+interface CanonicalLike { name: string; phase: EditableStep["phase"]; zone: string; seconds: number; endpoint: { type: string; [key: string]: unknown }; group?: string; note?: string; reps?: number; target: { type: string; rpe?: number; low?: number; high?: number; source?: string } }
 /**
  * Canonical (resolved) steps → the editable shape the card PATCH accepts. A target derived from the athlete's
  * FTP/LTHR (`source: "profile_reference"`) is NOT passed back: it would freeze today's derived number into the
@@ -277,6 +277,8 @@ export function toEditableSteps(steps: readonly CanonicalLike[]): EditableStep[]
     if (s.group) out.group = s.group;
     if (s.note) out.note = s.note;
     if (s.reps != null) out.reps = s.reps;
+    if (s.target.source === "explicit" && s.target.type === "open" && s.target.rpe !== undefined)
+      out.target = {type:"open", rpe:s.target.rpe};
     if (s.target.source === "explicit" && s.target.type !== "open" && s.target.low !== undefined && s.target.high !== undefined) out.target = { type: s.target.type, low: s.target.low, high: s.target.high };
     return out;
   });

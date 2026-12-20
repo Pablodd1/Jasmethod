@@ -24,6 +24,7 @@ export interface TargetProfile {
   goal?: string | null; experience?: string | null; weeklyHours?: number | null; birthYear?: number | null;
 }
 export interface ResolvedTarget {
+  rpe?: number;
   type: "open" | "power" | "heartRate" | "pace" | "speed" | "swimStroke";
   stroke?: SwimStroke;
   low?: number; high?: number;
@@ -84,9 +85,12 @@ export function resolveStepTarget(step: Pick<WorkoutStep, "zone" | "target">, sp
   };
   if (explicit !== undefined) {
     if (!obj(explicit) || !["open", "power", "heartRate", "pace", "speed"].includes(explicit.type)) fail("Unknown step target type.");
+    if (explicit.rpe !== undefined && (explicit.type !== "open" || !Number.isInteger(explicit.rpe) ||
+        explicit.rpe < 1 || explicit.rpe > 10 || OPEN_TARGET_RPE.findIndex(v => v >= explicit.rpe!) !== z))
+      fail("Explicit RPE must be an integer from 1 to 10 in its matching effort band.");
     if (explicit.type === "open") {
       if (explicit.low != null || explicit.high != null) fail("Open targets cannot contain numeric bounds.");
-      return { type: "open", source: "explicit", label: `Open effort · RPE ${rpe}/10` };
+      return { type: "open", source: "explicit", ...(explicit.rpe !== undefined && {rpe:explicit.rpe}), label: `Open effort · RPE ${explicit.rpe ?? rpe}/10` };
     }
     const max = explicit.type === "power" ? 3000 : explicit.type === "heartRate" ? 250 : explicit.type === "pace" ? 3600 : 50;
     const low = finite(explicit.low, explicit.type === "power" ? 0 : explicit.type === "pace" ? 20 : explicit.type === "speed" ? .001 : Number.MIN_VALUE, max, "target lower bound");

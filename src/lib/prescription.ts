@@ -9,7 +9,7 @@ export interface WorkoutStep {
   note?: string;
   group?: string; // repeat-set header this step belongs to ("Repeat 7 × 1 min")
   endpoint?: { type: "time"; seconds: number } | { type: "distance"; meters: number } | { type: "reps"; reps: number } | { type: "lap" };
-  target?: { type: "open" | "power" | "heartRate" | "pace" | "speed"; low?: number; high?: number };
+  target?: { rpe?: number; type: "open" | "power" | "heartRate" | "pace" | "speed"; low?: number; high?: number };
   targets?: { rpe: number; hr?: string; power?: string; pace?: string };
 }
 

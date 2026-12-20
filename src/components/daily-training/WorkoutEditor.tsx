@@ -26,6 +26,7 @@ export function WorkoutEditor({
         st.target.type === "open"
           ? {
               type: "open",
+              rpe: st.target.rpe,
               low: undefined as number | undefined,
               high: undefined as number | undefined,
             }
@@ -142,7 +143,7 @@ export function WorkoutEditor({
                 onChange={(e) =>
                   setSteps((all) =>
                     all.map((v, j) =>
-                      j === i ? { ...v, zone: e.target.value } : v,
+                      j === i ? { ...v, zone: e.target.value, target: {...v.target, rpe: undefined} } : v,
                     ),
                   )
                 }
@@ -165,6 +166,7 @@ export function WorkoutEditor({
                             targetEdited: true,
                             target: {
                               type: e.target.value,
+                              rpe: undefined,
                               low: undefined,
                               high: undefined,
                             },

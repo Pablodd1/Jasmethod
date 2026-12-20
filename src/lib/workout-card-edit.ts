@@ -63,7 +63,7 @@ export function parseWorkoutCardEdit(value: unknown, sport: SessionSport) {
         : {
             target:
               s.target.type === "open"
-                ? { type: "open" }
+                ? { type: "open", ...(s.target.rpe !== undefined && {rpe:s.target.rpe}) }
                 : {
                     type: s.target.type,
                     low: s.target.low,
