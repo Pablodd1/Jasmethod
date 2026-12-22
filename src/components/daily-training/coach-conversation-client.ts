@@ -49,7 +49,7 @@ export type CoachPayload = {
   pendingActions?: string[];
 };
 
-export type CoachCapabilities = { personalDialogue?: boolean; externalAi?: boolean; imageUnderstanding?: boolean; textProvider?: string | null; imageProvider?: string | null };
+export type CoachCapabilities = { deepSeek?: boolean; personalDialogue?: boolean; externalAi?: boolean; imageUnderstanding?: boolean; textProvider?: string | null; imageProvider?: string | null };
 export function coachExternalPermissions(capabilities: CoachCapabilities, textConsent: boolean, imageConsent: boolean) {
   return {
     text: capabilities.externalAi === true && capabilities.textProvider === "OpenAI" && textConsent === true,
@@ -202,7 +202,7 @@ export type CoachSendBody = {
   source: "text" | "voice";
   externalConsent: boolean;
   aiReplyMemoryConsent?:boolean;
-  textProviderConsent?: "openai";
+  textProviderConsent?: "openai" | "deepseek";
   imageConsent?: boolean;
   imageProviderConsent?: "openai";
   imageSource?: "manual_note" | "device" | "imported" | "unknown";
