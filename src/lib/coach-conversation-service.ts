@@ -1,6 +1,6 @@
 import { coachEducationTopic, wantsCoachDetail } from "./coach-conversation-education";
 import { profileReferenceQuery, profileReferenceFollowup, profileReferenceSportReply, protectedProfileAnswer, savedProfileReferenceQuery } from "./coach-profile-reference";
-import { coachDialogueAnswer, manualDialogueAllowed, manualDialogueHistory, MANUAL_DIALOGUE_POLICY } from "./coach-dialogue-provider";
+import { deepSeekConfigured, coachDialogueAnswer, manualDialogueAllowed, manualDialogueHistory, MANUAL_DIALOGUE_POLICY } from "./coach-dialogue-provider";
 import { AI_DATA_POLICY_VERSION, historySafeLocalReply } from "./ai-data-policy";
 import {ACTIVITY_EVIDENCE_SELECT} from "./activity-evidence";
 import { readActivityDecisions } from "./activity-reconciliation";
@@ -32,7 +32,7 @@ import { currentOrReportedWorkoutWhere } from './calendar-workouts';
 export type ConversationActor = { id: string; timezone: string; language?: string };
 type DB = Prisma.TransactionClient;
 export const CONVERSATION_MESSAGE_LIMIT = 60;
-function coachCapabilities() { const externalAi = coachTextConfigured(), imageUnderstanding = coachVisionConfiguration().configured; return { externalAi, personalDialogue: externalAi, textProvider: externalAi ? "OpenAI" : null, imageUnderstanding, imageProvider: imageUnderstanding ? "OpenAI" : null }; }
+function coachCapabilities() { const externalAi = coachTextConfigured(), imageUnderstanding = coachVisionConfiguration().configured; const deepSeek = deepSeekConfigured(); return { ...(deepSeek && {deepSeek:true}), externalAi, personalDialogue: externalAi || deepSeek, textProvider: externalAi ? "OpenAI" : null, imageUnderstanding, imageProvider: imageUnderstanding ? "OpenAI" : null }; }
 const SAFETY_RULES = ["urgent-symptoms", "illness-or-pain", "clarify-fatigue", "clarify-prior-safety", "clarify-symptom-timing", "clarify-current-symptoms", "unreviewed-image-urgent", "unreviewed-image-symptoms"];
 const mutationFields: Record<string, readonly string[]> = {
   profile: ["goal", "weeklyHours", "weightKg", "heightCm", "birthYear", "experience", "ftp", "hasSmartTrainer", "bikeType", "sex", "swimObservation", "swimPaceBase"],
@@ -196,7 +196,7 @@ export async function appendConversation(actor: ConversationActor, raw: unknown)
   const input = parseAssistantInput(body);
   const selectedSessionId = body.sessionId == null || body.sessionId === "" ? undefined : identifier(body.sessionId, "session");
   const requestedConversationId = body.conversationId === undefined ? undefined : identifier(body.conversationId, "conversation");
-  const namedExternal = (input.externalConsent && input.textProviderConsent === "openai") || Boolean(input.image && input.imageConsent && input.imageProviderConsent === "openai");
+  const namedExternal = (input.externalConsent && (input.textProviderConsent === "openai" || input.textProviderConsent === "deepseek")) || Boolean(input.image && input.imageConsent && input.imageProviderConsent === "openai");
   if (namedExternal && body.clientRequestId === undefined) throw new ApiError("An external request needs a stable clientRequestId before sending");
   const clientRequestId = body.clientRequestId === undefined ? randomUUID() : identifier(body.clientRequestId, "client request id");
   const requestHash = createHash("sha256").update(JSON.stringify({ input, sessionId: selectedSessionId ?? null, conversationId: requestedConversationId ?? null })).digest("hex");
@@ -252,7 +252,7 @@ export async function appendConversation(actor: ConversationActor, raw: unknown)
       return {...current,protectedProfileAnswer:protectedProfileAnswer(query,profile,{sourceMessageId:latestUser.id,language:actor.language,now:new Date(),timezone:actor.timezone})};
     }, { isolationLevel: "Serializable" });
     const lastAnswer = [...history.conversation.messages].reverse().find(message => message.role === "assistant");
-    return { ...history, capabilities: coachCapabilities(), ok: true, replayed: true, mode: lastAnswer?.source === "openai" ? "coach_ai" : "coach_local", answer: lastAnswer?.content ?? "", trainingModified: false, externalStatus: "not_requested", imageStatus: "not_requested" };
+    return { ...history, capabilities: coachCapabilities(), ok: true, replayed: true, mode: (lastAnswer?.source === "openai" || lastAnswer?.source === "deepseek") ? "coach_ai" : "coach_local", answer: lastAnswer?.content ?? "", trainingModified: false, externalStatus: "not_requested", imageStatus: "not_requested" };
   }
   const guard = claim.guard;
   const finish = async (status: "completed" | "failed") => prisma.$transaction(tx => tx.coachConversationRequest.updateMany({ where: { id: guard.id, userId: actor.id, status: "processing" }, data: { status, activeKey: null, finishedAt: new Date() } }), { isolationLevel: "Serializable" });
@@ -427,7 +427,7 @@ async function appendClaimedConversation(actor: ConversationActor, raw: unknown,
       const replyMetadata = { historyPolicy:AI_DATA_POLICY_VERSION, ruleId: reply.ruleId, sourceIds: reply.sourceIds ?? [],needsHumanReview:suggestedActions.length>0||reply.ruleId==='coach-conversation-v1:ask-next-detail', requiresCheckinReview: unreviewedCurrentCheckin || recoveryReview, pendingActions: suggestedActions, imageStatus: image?.status ?? null, ...(profileQuery && !safetyHeld ? {protectedProfileQuery:profileQuery} : {}) };
       const assistantMessage = await tx.coachConversationMessage.create({ data: { conversationId: conversation.id, userId: actor.id, role: "assistant", content: answer, source: "local", metadata: JSON.stringify(replyMetadata) } });
       const dialogueRows = retainDialogue ? await tx.coachConversationMessage.findMany({ where: { userId: actor.id, conversationId: conversation.id, id: { not: userMessage.id } }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 60, select: { role: true, content: true, metadata: true } }) : [];
-      const dialogueHistory = manualDialogueHistory([...dialogueRows].reverse(), conversation.generation);
+      const dialogueHistory = manualDialogueHistory([...dialogueRows].reverse(), conversation.generation, input.textProviderConsent);
       return { ok: true, answer, mode: "coach_local", trainingModified: false, externalStatus: input.externalConsent ? "not_configured" : "not_requested", imageStatus: image?.status ?? "not_requested", capabilities: coachCapabilities(), ...await readConversation(actor, tx), protectedProfileAnswer:profileQuery && !safetyHeld ? protectedProfileAnswer(profileQuery,profile,{sourceMessageId:userMessage.id,language:actor.language,now:new Date(),timezone:actor.timezone}) : null, _protectedProfileRequest:!!profileQuery || protectedWorkflow || protectedRecordContext || safetyHeld || hasWriteProposal, _replyMetadata:replyMetadata, _dialogueHistory:dialogueHistory, _context: context, _guard: { conversationId: conversation.id, revision: conversation.revision, generation: conversation.generation, messageId: assistantMessage.id,sourceMessageId:userMessage.id,baseRevisions:{profile:profileRevision(profile),beforeProfile:profileBeforeValues(profile),workouts:selected?{[selected.id]:{revision:workoutRevision(selected),date:sessionDate}}:{}} }, _ruleId: reply.ruleId, _hasCandidates: candidates.length > 0 };
     }, { isolationLevel: "Serializable", timeout: 20000 });
     const { _replyMetadata, _dialogueHistory, _context, _guard, _ruleId, _hasCandidates, _protectedProfileRequest, ...result } = local;
@@ -435,7 +435,7 @@ async function appendClaimedConversation(actor: ConversationActor, raw: unknown,
     // confirmation or new message prevents late provider output replacing state.
     const provider = _protectedProfileRequest ? {status:input.externalConsent ? "policy_local" as const : "not_requested" as const} : input.manualDialogueConsent === true && !manualDialogue ? {status:"policy_local" as const} : manualDialogue && _ruleId !== "coach-conversation-v1:urgent-symptoms" && _ruleId !== "coach-conversation-v1:unreviewed-image-urgent"
       ? await coachDialogueAnswer({ message: input.message, language: actor.language || "en", units: result.displayUnits, externalConsent: input.externalConsent, textProviderConsent: input.textProviderConsent, manualDialogueConsent: input.manualDialogueConsent, messageOrigin: input.messageOrigin, history: _dialogueHistory })
-      : await coachTextAnswer({ message: input.message, localRuleId: _ruleId, context: _context, externalConsent: input.externalConsent,aiReplyMemoryConsent:input.aiReplyMemoryConsent, textProviderConsent: input.textProviderConsent, hasCandidates: _hasCandidates });
+      : input.textProviderConsent === "deepseek" ? {status:"policy_local" as const} : await coachTextAnswer({ message: input.message, localRuleId: _ruleId, context: _context, externalConsent: input.externalConsent,aiReplyMemoryConsent:input.aiReplyMemoryConsent, textProviderConsent: input.textProviderConsent, hasCandidates: _hasCandidates });
     if (!provider.answer) {
       const history = await prisma.$transaction(tx => readConversation(actor, tx), { isolationLevel: "Serializable" });
       const lastAnswer = [...history.conversation.messages].reverse().find(message => message.role === "assistant");
@@ -466,7 +466,7 @@ async function appendClaimedConversation(actor: ConversationActor, raw: unknown,
         const review=interpreted.length?(actor.language==='es'?'Revisa y confirma los valores abajo; todavía no se han guardado.':'Review and confirm the values below; they have not been saved yet.'):'';
         const safety = manualDialogue && SAFETY_RULES.some(rule => _ruleId === `coach-conversation-v1:${rule}`) ? result.answer : "";
         const answer = [safety,provider.answer,review,disclosure].filter(Boolean).join('\n\n');
-        const updated = await tx.coachConversationMessage.updateMany({ where: { id: _guard.messageId, userId: actor.id, conversationId: current.id }, data: { content: answer, source: "openai", metadata: JSON.stringify({ ..._replyMetadata, ruleId: _ruleId, provider: "OpenAI", namedConsent: "openai", contextVersion: AI_DATA_POLICY_VERSION, sourceIds: provider.sourceIds ?? [],needsHumanReview:_replyMetadata.needsHumanReview || provider.needsHumanReview===true,externalConsent: true, ...(manualDialogue && !safety ? {manualDialoguePolicy:MANUAL_DIALOGUE_POLICY,manualDialogueGeneration:current.generation,manualDialogueConsent:true,messageOrigin:"athlete_authored"} : {}) }) } });
+        const updated = await tx.coachConversationMessage.updateMany({ where: { id: _guard.messageId, userId: actor.id, conversationId: current.id }, data: { content: answer, source: input.textProviderConsent, metadata: JSON.stringify({ ..._replyMetadata, ruleId: _ruleId, provider: input.textProviderConsent === "deepseek" ? "DeepSeek" : "OpenAI", namedConsent: input.textProviderConsent, contextVersion: AI_DATA_POLICY_VERSION, sourceIds: provider.sourceIds ?? [],needsHumanReview:_replyMetadata.needsHumanReview || provider.needsHumanReview===true,externalConsent: true, ...(manualDialogue && !safety ? {manualDialoguePolicy:MANUAL_DIALOGUE_POLICY,manualDialogueGeneration:current.generation,manualDialogueConsent:true,messageOrigin:"athlete_authored"} : {}) }) } });
         if (updated.count !== 1) throw new ApiError('The conversation changed before the interpreted reply could be saved.',409);
         await tx.coachConversation.update({ where: { id: current.id, userId: actor.id }, data: { revision: { increment: 1 } } });
         return { ...result, ...await readConversation(actor, tx), answer, mode: "coach_ai", externalStatus: "answered", disclosure, ...("dialogueAction" in provider ? {dialogueAction:provider.dialogueAction} : {}) };

@@ -53,7 +53,7 @@ const VALUE_CHOICES: Record<string, Array<[string, string, string]>> = {
   actualSport: [["run", "Run", "Carrera"], ["bike", "Bike", "Ciclismo"], ["swim", "Swim", "Natación"], ["strength", "Strength", "Fuerza"], ["mobility", "Mobility", "Movilidad"], ["recovery", "Recovery", "Recuperación"], ["brick", "Brick", "Sesión combinada"], ["hyrox", "HYROX", "HYROX"], ["other", "Other", "Otro"]],
 };
 VALUE_CHOICES.sport = VALUE_CHOICES.actualSport;
-const sourceLabel = (source: string, es: boolean) => source === "openai" ? (es ? "IA" : "AI") : ["gemini", "deepseek"].includes(source) ? (es ? "IA anterior (oculta)" : "Previous AI (withheld)") : source === "voice" ? (es ? "Voz revisada" : "Reviewed voice") : source === "image" ? (es ? "Captura" : "Screenshot") : (es ? "Texto" : "Text");
+const sourceLabel = (source: string, es: boolean) => source === "deepseek" ? "DeepSeek" : source === "openai" ? "OpenAI" : source === "gemini" ? (es ? "IA anterior (oculta)" : "Previous AI (withheld)") : source === "voice" ? (es ? "Voz revisada" : "Reviewed voice") : source === "image" ? (es ? "Captura" : "Screenshot") : (es ? "Texto" : "Text");
 const fieldLabel = (field: string, es: boolean) => FIELD_LABELS[field]?.[es ? 1 : 0] || field;
 const isSaveable = (candidate: CoachCandidate) => candidate.kind === "profile" || candidate.kind === "workout_feedback" || (candidate.kind === "workout_plan" && !!candidate.sessionId);
 const displayValue = (candidate: Pick<CoachCandidate, "field" | "unit">, value: CoachCandidate["value"] | undefined, units: UnitSystem, es: boolean) =>
@@ -85,6 +85,9 @@ export function CoachConversation({ fullPage = false, es, athleteId, offline = f
   const [sessionId, setSessionId] = useState("");
   const [externalConsent, setExternalConsent] = useState(false);
   const [personalDialogue, setPersonalDialogue] = useState(false);
+  const [providerChoice, setProviderChoice] = useState<"deepseek" | "openai" | null>(null);
+  const dialogueProvider = providerChoice ?? (capabilities.deepSeek ? "deepseek" : "openai");
+  const providerName = dialogueProvider === "deepseek" ? "DeepSeek" : "OpenAI";
   const [commanderRequest, setCommanderRequest] = useState<{area:"profile"|"plan"|"race"|"session";key:string}|null>(null);
   const [aiReplyMemory,setAiReplyMemory]=useState(false);
   const [imageConsent, setImageConsent] = useState(false);
@@ -334,7 +337,7 @@ export function CoachConversation({ fullPage = false, es, athleteId, offline = f
     if (busy.current || blocked || listening || voiceReview || imageBusy || (!message.trim() && !canSendImage)) return;
     setDictationError("");
     const outgoingImage = !personalDialogue && canSendImage ? { mimeType: screenshot!.mimeType, dataBase64: screenshot!.dataBase64 } : undefined;
-    const outgoing: CoachSendBody = { ...(personalDialogue ? {manualDialogueConsent:true,messageOrigin:"athlete_authored" as const} : {}), message: message.trim(), source, externalConsent: personalDialogue || permissions.text, ...(permissions.text && aiReplyMemory ? {aiReplyMemoryConsent:true} : {}), ...((personalDialogue || permissions.text) ? { textProviderConsent: "openai" } : {}), ...(outgoingImage ? { image: outgoingImage, imageConsent: true, imageProviderConsent: "openai", imageSource:"manual_note" } : {}), ...(sessionId ? { sessionId } : {}) };
+    const outgoing: CoachSendBody = { ...(personalDialogue ? {manualDialogueConsent:true,messageOrigin:"athlete_authored" as const} : {}), message: message.trim(), source, externalConsent: personalDialogue || permissions.text, ...(permissions.text && aiReplyMemory ? {aiReplyMemoryConsent:true} : {}), ...((personalDialogue || permissions.text) ? { textProviderConsent: personalDialogue ? dialogueProvider : "openai" } : {}), ...(outgoingImage ? { image: outgoingImage, imageConsent: true, imageProviderConsent: "openai", imageSource:"manual_note" } : {}), ...(sessionId ? { sessionId } : {}) };
     sendAttempt.current = coachSendAttempt(sendAttempt.current, outgoing, () => crypto.randomUUID());
     const clientRequestId = sendAttempt.current.clientRequestId;
     setSendingMessage({ requestId: clientRequestId, content: outgoing.message || (es ? "Captura para revisar" : "Screenshot for review") });
@@ -481,7 +484,7 @@ export function CoachConversation({ fullPage = false, es, athleteId, offline = f
       <div className="flex flex-wrap items-center justify-between gap-2"><h2 id={`${id}-title`} className="font-display text-xl font-bold">JMM Koach</h2>
         {fullPage ? <button type="button" className={`${secondaryClass} min-h-11`} aria-expanded={chatOptions} aria-controls={`${id}-options`} onClick={()=>setChatOptions(value=>!value)}>{es ? "Opciones del chat" : "Chat options"}</button> : <a href="/coach" target="_blank" rel="noopener noreferrer" className={`text-sm underline min-h-11 inline-flex items-center ${focus}`}>{es ? "Abrir chat en otra ventana" : "Open chat in another window"}</a>}
       </div>
-      <p className="text-xs text-slate-600" role="status">{personalDialogue ? (es ? "Conversación personal activa" : "Personal conversation active") : textConfigured ? (es ? "Chat con IA disponible" : "AI chat available") : (es ? "JMM local · Conversación con IA sin conectar" : "Local JMM · Personal AI not connected")}</p>
+      <p className="text-xs text-slate-600" role="status">{personalDialogue ? providerName + (es ? " · Conversación personal activa" : " · Personal conversation active") : (textConfigured || capabilities.deepSeek) ? (es ? "Chat con IA disponible" : "AI chat available") : (es ? "JMM local · Conversación con IA sin conectar" : "Local JMM · Personal AI not connected")}</p>
     </header>
     <div ref={conversationScroll} className={fullPage ? "coach-chat-scroll space-y-4" : "space-y-4"}>
     {(!fullPage || !messages.length) && <>
@@ -636,7 +639,7 @@ export function CoachConversation({ fullPage = false, es, athleteId, offline = f
     <details className="text-sm text-slate-700">
       <summary className={`cursor-pointer ${focus}`}>{es ? "Privacidad y detalles de la conversación" : "Privacy & conversation details"}</summary>
       <div className="mt-3 space-y-3">
-        <p>{es ? "La conversación se guarda para continuar al volver. El chat funciona sin IA externa. El permiso de OpenAI dura mientras esta página está abierta; el análisis de capturas pide permiso por envío." : "Your conversation is saved so you can continue when you return. Chat works without external AI. OpenAI permission lasts while this page is open; screenshot analysis requires permission for each send."}</p>
+        <p>{es ? "La conversación se guarda para continuar al volver. El chat funciona sin IA externa. El permiso de chat dura mientras esta página está abierta; el análisis de capturas pide permiso por envío." : "Your conversation is saved so you can continue when you return. Chat works without external AI. Chat permission lasts while this page is open; screenshot analysis requires permission for each send."}</p>
     {mode && <p className="text-xs text-slate-700">{mode === "kcoach_ai" || mode === "coach_ai" ? (es ? "Con permiso, la educación general envía un tema fijo y el idioma. El chat personal puede enviar tu mensaje y hasta ocho mensajes anteriores elegibles. Los cambios requieren revisión y confirmación en JMM." : "With permission, general education sends a fixed topic and language. Personal chat can send your message and up to eight eligible prior messages. Changes require JMM review and confirmation.") : (es ? "Respuesta de texto local: usa reglas y tus datos de la app. El análisis de imágenes, si se utiliza, se indica por separado." : "Local text response: uses rules and your in-app data. Image analysis, if used, is identified separately.")}</p>}
       <button type="button" className={secondaryClass} disabled={blocked || listening || imageBusy || !messages.length} onClick={() => setClearReview(true)}>{es ? "Borrar conversación" : "Clear conversation"}</button>
     {clearReview && <div className="rounded-lg border border-amber-400 bg-amber-50 p-3 space-y-3" role="group" aria-label={es ? "Confirmar borrado" : "Confirm conversation clearing"}>
@@ -649,10 +652,19 @@ export function CoachConversation({ fullPage = false, es, athleteId, offline = f
     </div>
     {capabilities.personalDialogue === true && (
     <details className="shrink-0 max-h-[30dvh] overflow-y-auto rounded-xl border bg-white px-3">
-      <summary className={`cursor-pointer min-h-11 content-center text-sm font-medium ${focus}`}>{personalDialogue ? (es ? "Chat con IA activo" : "AI chat active") : (es ? "Activar chat con IA" : "Enable AI chat")}</summary>
+      <summary className={`cursor-pointer min-h-11 content-center text-sm font-medium ${focus}`}>{providerName} · {personalDialogue ? (es ? "Chat con IA activo" : "AI chat active") : (es ? "Activar chat con IA" : "Enable AI chat")}</summary>
+      {capabilities.deepSeek && textConfigured && <label className="flex gap-2 items-center py-2">
+        {es ? "Proveedor de chat" : "Chat provider"}
+        <select className="min-h-11 rounded border p-2" disabled={blocked || imageBusy} value={dialogueProvider}
+          onChange={event => { setPersonalDialogue(false); setExternalConsent(false); setAiReplyMemory(false);
+            setProviderChoice(event.target.value === "deepseek" ? "deepseek" : "openai"); }}>
+          <option value="deepseek">DeepSeek Flash</option><option value="openai">OpenAI</option>
+        </select>
+      </label>}
       <label className="flex items-start gap-2 pb-3 text-sm">
         <input className="mt-1 h-5 w-5 shrink-0" type="checkbox" checked={personalDialogue} disabled={blocked || imageBusy} onChange={event => {
           const enabled = event.currentTarget.checked;
+          setProviderChoice(dialogueProvider);
           setPersonalDialogue(enabled);
           setExternalConsent(false);
           setAiReplyMemory(false);
@@ -664,7 +676,7 @@ export function CoachConversation({ fullPage = false, es, athleteId, offline = f
           if (disclosure) disclosure.open = false;
           textInput.current?.focus();
         }} />
-        <span>{es ? "Permito enviar a OpenAI mis mensajes escritos o dictados y hasta ocho mensajes previos de este chat consentido. Pueden incluir temas de salud que yo decida compartir. Evitaré datos de dispositivos, importaciones y sus resúmenes. El permiso termina al recargar o salir." : "Allow OpenAI to receive my own typed or dictated messages and up to eight prior messages from this consented chat. These may include health details I choose to share. I will exclude device data, imports and their summaries. Permission ends on reload or leaving."}</span>
+        <span>{es ? "Permito enviar a " + providerName + " mis mensajes escritos o dictados y hasta ocho mensajes previos de este chat consentido. Pueden incluir temas de salud que yo decida compartir. Evitaré datos de dispositivos, importaciones y sus resúmenes. El permiso termina al recargar o salir." : "Allow " + providerName + " to receive my own typed or dictated messages and up to eight prior messages from this consented chat. These may include health details I choose to share. I will exclude device data, imports and their summaries. Permission ends on reload or leaving."}</span>
       </label>
       <p className="pb-3 text-xs">{es ? "Tu perfil, sesiones, métricas y tarjetas se consultan dentro de JMM. Confirma aquí los cambios que quieras guardar." : "Review your profile, sessions, metrics and cards within JMM. Confirm changes here before saving."}</p>
     </details>
