@@ -1,0 +1,24 @@
+# Nolio evening delivery: verification and rollout
+
+The athlete's **Nolio calendar is the planned schedule**, and a planned workout is not proof of current-day readiness. Keep Nolio as the only device route for a Nolio-bound workout. No new automatic publication or FIT export is authorized by the evening preview.
+
+## Immediate fallback, independent of JMM
+
+- In each athlete's own Nolio account, enable Notifications → By email → Tomorrow's workout (and planned-calendar changes if desired). An athlete must choose their own notification settings. A coach may also use the workout editor's Email notification option when creating or saving a workout; this is immediate, not a guaranteed fixed-time reminder.
+- In Nolio, use the workout builder with structured time/distance steps, targets, warm-up, rests and cool-down. Confirm date/time and athlete assignment. Nolio's native Garmin connection automatically sends supported structured workouts. Keep each Garmin account connected; use repeat blocks to respect Garmin's interval limits. Do not add a duplicate manual FIT delivery to the same athlete.
+- Verify in Garmin Connect and on the physical device after device sync. On a real consenting pilot athlete, inspect each step and the interval-transition cues. A Nolio calendar receipt is not proof of Garmin device receipt.
+- Official help: [notification settings](https://help.nolio.io/en/articles/11892039-account-settings-notifications-tab), [Garmin connection](https://help.nolio.io/en/articles/15551491-sync-nolio-with-garmin), [watch delivery troubleshooting](https://help.nolio.io/en/articles/9159851-my-workouts-aren-t-sent-to-my-watch).
+
+## JMM evening email
+
+This change fixes an omission in the 18:00 athlete-local-time preview for an individually reviewed, losslessly bound Nolio session. The email includes exact saved timed blocks/RPE and a labeled, time-scaled PNG, with basic preparation and recovery guidance in English or Spanish. It does not expose arbitrary free-text notes or invent pace, power, fuel, sodium, water, energy expenditure, stimulant doses or readiness. The actual full plan remains in the authenticated app/Nolio. Only existing verified-email and daily-purpose consent is eligible. The evening schedule is opt-in or existing installation pilot; no preferences are changed by this change.
+
+The worker sends one message per bound workout; an athlete with two sessions can receive two previews. Daily aggregation and full individualized nutrition for tomorrow need a separate reviewed design. The original same-day check-in and exact approval requirement, existing revision notice rules, Nolio publish/reconcile and Garmin FIT guards remain unchanged. The Nolio plan is read twice (before and after rendering), comparing athlete identity, time zone, exact provider revision, prior reviewed binding audit, saved structured step equality and current assignment. Final local consent/source rechecks happen before sending. No new FIT is attached, and an unavailable/changed/unlinked/unsupported plan is held for review.
+
+## Acceptance and enablement checklist (not evidence of live delivery)
+
+1. In a synthetic SMTP sink, test 17:59 vs 18:00, English/Spanish, exact RPE, multi-step warm-up/work/rest/cool-down, a missing consent, wrong identity/revision/timezone, withdrawn assignment, revoked email consent during rendering, retry/unknown acceptance. Verify no raw notes and no FIT.
+2. Use the exact deployment commit and confirm worker cron runs at most five-minute intervals. Verify each pilot athlete's verified email preference, accepted SMTP receipt, and inbox separately. Native Nolio reminder is independent; if both channels are enabled, choose one as the primary evening message to avoid redundant notices.
+3. Verify one existing planned workout in Nolio and Garmin Connect on the preceding evening. Sync and confirm step transitions on the actual device. Track calendar-readback, provider acceptance and physical device receipt as separate columns per athlete; mark unknown where no evidence exists.
+4. At the session-day check-in, confirm the current-day plan or hold, and verify a necessary update changes the same Nolio record (not another workout). The current JMM connector's publication gate explicitly requires fresh session-day approval; a separate coach-approved future publication design needs partner and safety review rather than weakening that gate. For an existing native Nolio plan, review any necessary edits there if JMM cannot reconcile it. Do not infer rest from missing provider data.
+5. Unlinked athletes, unsupported structures (e.g. raw power/pace, distance-based or nested repeat blocks that the existing import contract cannot losslessly bind) and non-consenting athletes remain on the native fallback. Report the gap; never guess a structure or automatically send to an unverified address.

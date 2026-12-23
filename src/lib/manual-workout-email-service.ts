@@ -14,6 +14,7 @@ import { sendManualEmail } from "./manual-workout-email-transport";
 import { savedPlanEmailPreview, plannedWorkoutDeliverySteps } from "./delivery-workout-preview";
 import { readDeliveryWorkout } from "./delivery-session";
 import { currentWorkoutWhere, requiresNolioReview } from "./calendar-workouts";
+import type { readNolioEveningPreview } from "./nolio-evening-preview";
 
 async function snapshot(userId: string, sessionId: string) {
   const workout = await prisma.workout.findFirst({ where: { id: sessionId, userId } });
@@ -37,7 +38,7 @@ async function snapshot(userId: string, sessionId: string) {
 
 /** Reconciliation sees effective revisions (including safety/check-in changes),
  * not just explicit workout edits. It never bypasses athlete approval. */
-export async function reconcileManualWorkoutEmails(now = new Date(), onlyUserId?: string, dependencies: { resolve: typeof snapshot; send: typeof sendManualEmail; clock: () => Date; eveningPreviewEnabled?: boolean } = {
+export async function reconcileManualWorkoutEmails(now = new Date(), onlyUserId?: string, dependencies: { resolve: typeof snapshot; send: typeof sendManualEmail; clock: () => Date; eveningPreviewEnabled?: boolean; readEveningNolio?: typeof readNolioEveningPreview } = {
   resolve: snapshot, send: sendManualEmail, clock: () => new Date(),
   eveningPreviewEnabled: process.env.ENABLE_JMM_EVENING_WORKOUT_PREVIEW === "true",
 }) {
@@ -95,9 +96,21 @@ export async function reconcileManualWorkoutEmails(now = new Date(), onlyUserId?
       // New actionable files are never sent after the scheduled start.
       if (state.kind === "ready" && state.workout?.startTime && !manualEmailDue({ dateLocal: bounds.key, timezone: pref.timezone, startTime: state.workout.startTime, minuteOfDay: changed ? 0 : pref.minuteOfDay, leadMinutes: pref.leadMinutes }, now)) continue;
       const kind = state.kind === "ready" && previous ? "revised" : state.kind;
-      const dedupeKey = isEveningPreview && !previous
-        ? manualEmailKey(pref.userId, sessionId, sessionDate, "evening-preview")
-        : manualEmailKey(pref.userId, sessionId, state.revision, `${kind}:${previous?.id || "initial"}:${language}`);
+      // Readiness context can change without changing tomorrow's Nolio plan.
+      // One evening slot per bound provider revision avoids another email for
+      // the same planned blocks. This key is not approval/readback evidence.
+      let boundEveningRevision: string | null = null;
+      if (isEveningPreview && state.workout?.source === "nolio-planned" && !state.workout.nolioReceipt) {
+        try {
+          const candidate = JSON.parse(state.workout.originalPlan || "null")?.bindingRevision;
+          if (typeof candidate === "string" && candidate.length > 0) boundEveningRevision = candidate;
+        } catch { /* invalid binding is rejected at provider readback */ }
+      }
+      const dedupeKey = boundEveningRevision
+        ? manualEmailKey(pref.userId, sessionId, sessionDate, `nolio-evening:${boundEveningRevision}`)
+        : isEveningPreview && !previous
+          ? manualEmailKey(pref.userId, sessionId, sessionDate, "evening-preview")
+          : manualEmailKey(pref.userId, sessionId, state.revision, `${kind}:${previous?.id || "initial"}:${language}`);
       let row = await prisma.manualWorkoutEmailOutbox.upsert({ where: { dedupeKey }, update: {}, create: { userId: pref.userId, sessionId, revision: state.revision, kind, dedupeKey, recipient: pref.recipient! } });
       // These states are only written before the SMTP boundary, so requeue is safe
       // after consent/source becomes eligible again. Never requeue sent/ambiguous rows.
@@ -106,7 +119,7 @@ export async function reconcileManualWorkoutEmails(now = new Date(), onlyUserId?
         if (restored.count) row = { ...row, status: "queued" };
       }
       // A stale, definitely unsent preview can be refreshed without opening a second delivery slot.
-      if (isEveningPreview && !previous && row.revision !== state.revision && ["queued", "superseded"].includes(row.status)) {
+      if (isEveningPreview && (!previous || boundEveningRevision) && row.revision !== state.revision && ["queued", "superseded"].includes(row.status)) {
         const refreshed = await prisma.manualWorkoutEmailOutbox.updateMany({ where: { id: row.id, revision: row.revision, status: { in: ["queued", "superseded"] } }, data: { revision: state.revision, status: "queued" } });
         if (!refreshed.count) continue;
         row = { ...row, revision: state.revision, status: "queued" };
@@ -137,8 +150,16 @@ export async function reconcileManualWorkoutEmails(now = new Date(), onlyUserId?
           continue;
         }
         const guarded = kind !== "cancelled" && "guarded" in fresh && !!fresh.guarded;
-        if (guarded && (!fresh.workout || !fresh.resolved ||
-            !await (await import("./notification-plan")).notificationPlanMatches(pref.userId, fresh.workout, fresh.resolved.canonical))) {
+        // A reviewed Nolio binding is a real planned session, not an unassigned
+        // JMM draft. Verify the provider schedule independently of session-day
+        // readiness. This branch never approves, publishes or exports a FIT.
+        const nolioEvening = isEveningPreview && guarded && fresh.workout?.source === "nolio-planned" && !fresh.workout.nolioReceipt;
+        const readEveningNolio = dependencies.readEveningNolio || (async (...args: Parameters<typeof readNolioEveningPreview>) =>
+          (await import("./nolio-evening-preview")).readNolioEveningPreview(...args));
+        const nolioPreview = nolioEvening && fresh.workout && fresh.resolved
+          ? await readEveningNolio(pref.userId, fresh.workout, fresh.resolved.canonical, dependencies.clock(), language) : null;
+        if (guarded && (!fresh.workout || !fresh.resolved || (nolioEvening ? !nolioPreview :
+            !await (await import("./notification-plan")).notificationPlanMatches(pref.userId, fresh.workout, fresh.resolved.canonical)))) {
           await prisma.manualWorkoutEmailOutbox.update({ where: { id: row.id }, data: {
             status: "review", error: "Review the Nolio link, revision and completed activity before delivery.",
           } });
@@ -151,19 +172,20 @@ export async function reconcileManualWorkoutEmails(now = new Date(), onlyUserId?
           content.plan.graphicCid="workout-profile@jmm";
           content.plan.graphicAlt=content.plan.steps.join("; ");
         }
-        const heldPreview = kind === "held" && fresh.resolved && fresh.workout ? savedPlanEmailPreview(fresh.workout, pref.userId, { ...fresh.resolved.canonical, language }, isEveningPreview ? localDate(sessionDate, pref.timezone) : dependencies.clock()) : null;
-        if (heldPreview) {
+        const heldPreview = nolioPreview?.preview ?? (kind === "held" && fresh.resolved && fresh.workout ? savedPlanEmailPreview(fresh.workout, pref.userId, { ...fresh.resolved.canonical, language }, isEveningPreview ? localDate(sessionDate, pref.timezone) : dependencies.clock()) : null);
+        if (heldPreview && !nolioPreview) {
           heldPreview.steps = plannedWorkoutDeliverySteps(fresh.workout, pref.userId, freshPref.timezone, language);
           if (heldPreview.steps.length) heldPreview.caution = language === "es"
             ? "Estos son los bloques previstos. Revisa cualquier ajuste en JMM antes de entrenar."
             : "These are the planned blocks. Review any adjustments in JMM before training.";
         }
         const plannedRest = kind === "held" && fresh.workout?.planned && fresh.workout.durationMin === 0 && fresh.resolved?.canonical.verdict === "rest";
-        const email = manualWorkoutEmail({ language, kind, nolioDelivery: guarded, workoutSport: actionable ? actionable.canonical.sport : undefined, dateLabel: fresh.resolved?.canonical.dateLocal || bounds.key, revision: row.revision.slice(0, 8), workoutUrl: `${origin}/daily?sessionId=${encodeURIComponent(sessionId)}`, settingsUrl: `${origin}/workout-email/settings`, ...(content ? { readyPlan: content.plan } : {}), ...(heldPreview ? { heldPreview } : {}), plannedRest, eveningPreview: isEveningPreview });
+        const email = manualWorkoutEmail({ language, kind, nolioDelivery: guarded, workoutSport: actionable ? actionable.canonical.sport : undefined, dateLabel: fresh.resolved?.canonical.dateLocal || bounds.key, revision: row.revision.slice(0, 8), workoutUrl: `${origin}/daily?sessionId=${encodeURIComponent(sessionId)}`, settingsUrl: `${origin}/workout-email/settings`, ...(content ? { readyPlan: content.plan } : {}), ...(heldPreview ? { heldPreview } : {}), plannedRest, eveningPreview: isEveningPreview, nolioPlannedGraphic: !!nolioPreview });
         const download = actionable && !guarded ? buildPrivateSafeSessionDownload(actionable.canonical) : null;
         const attachments = [
           ...(download ? [{ filename: download.filename, content: Buffer.from(download.bytes) }] : []),
           ...(content?.graphic ? [{ filename: "workout-profile.png", content: content.graphic, cid: "workout-profile@jmm" }] : []),
+          ...(nolioPreview ? [{ filename: "planned-nolio-profile.png", content: (await import("./workout-graphic")).renderDayPng([nolioPreview.graphic]), cid: "planned-nolio-profile@jmm" }] : []),
         ];
         // Last-moment source/consent/time check after potentially expensive FIT/PNG work.
         const [lastPref, lastUser, last] = await Promise.all([
@@ -180,6 +202,26 @@ export async function reconcileManualWorkoutEmails(now = new Date(), onlyUserId?
             last.workout?.nolioRemoteId !== fresh.workout?.nolioRemoteId || last.workout?.nolioReceipt !== fresh.workout?.nolioReceipt) {
           await prisma.manualWorkoutEmailOutbox.update({ where: { id: row.id }, data: { status: "superseded" } });
           continue;
+        }
+        if (nolioPreview) {
+          const checked = last.workout && last.resolved ? await readEveningNolio(pref.userId, last.workout, last.resolved.canonical, dependencies.clock(), language) : null;
+          // Provider verification can take time. Recheck recipient consent and
+          // local ownership/revision again before crossing the SMTP boundary.
+          const [finalPref, finalUser, finalState] = await Promise.all([
+            prisma.manualWorkoutEmailPreference.findUnique({ where: { userId: pref.userId } }),
+            prisma.user.findUnique({ where: { id: pref.userId }, select: { email: true, timezone: true, language: true } }),
+            resolveState(),
+          ]);
+          if (!checked || JSON.stringify(checked) !== JSON.stringify(nolioPreview) || manualEmailEveningTarget(pref.timezone, dependencies.clock()) !== sessionDate ||
+              !finalPref || !finalUser || finalUser.language !== language || !eligibleManualEmail(finalPref, finalUser.email) ||
+              finalPref.recipient !== row.recipient || finalPref.timezone !== pref.timezone || finalUser.timezone !== pref.timezone ||
+              finalPref.eveningPreview !== pref.eveningPreview || !(changed ? finalPref.revisions : finalPref.daily) ||
+              !finalState || finalState.kind !== "held" || finalState.revision !== row.revision ||
+              finalState.workout?.nolioRemoteId !== last.workout?.nolioRemoteId || finalState.workout?.nolioReceipt !== last.workout?.nolioReceipt ||
+              finalState.workout?.prescription !== last.workout?.prescription || finalState.workout?.originalPlan !== last.workout?.originalPlan) {
+            await prisma.manualWorkoutEmailOutbox.update({ where: { id: row.id }, data: { status: "review", error: "The Nolio plan changed or could not be verified before sending." } });
+            continue;
+          }
         }
         const leaseNow = new Date();
         const stillOwner = await prisma.manualWorkoutEmailDispatch.updateMany({ where: { key: dispatchKey, outboxId: row.id, leasedUntil: { gt: leaseNow } }, data: { leasedUntil: new Date(leaseNow.getTime() + 5 * 60_000) } });
