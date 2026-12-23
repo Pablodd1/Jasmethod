@@ -75,12 +75,14 @@ function makeHarness() {
     state: snapshot(),
     failAcceptedWrite: false,
     sendTime: now,
+    readEveningNolio: undefined as Dependencies["readEveningNolio"],
     resolve: (_read: number): Snapshot => structuredClone(h.state),
     readPreference: (_read: number): Row | null => structuredClone(preference),
     readUser: (_read: number): Row | null => structuredClone(user),
     send: async (_message: ManualEmailMessage): Promise<ManualEmailReceipt> => ({ status: "accepted", receiptId: "fake-smtp-receipt" }),
     run: (at = now, eveningPreviewEnabled = false) => reconcileManualWorkoutEmails(at, user.id, {
       eveningPreviewEnabled,
+      readEveningNolio: h.readEveningNolio,
       resolve: async (userId, sessionId) => {
         assert.equal(userId, user.id);
         assert.equal(sessionId, "session-a");
@@ -407,3 +409,51 @@ test("evening pilot mails only tomorrow’s preview and never an unapproved FIT"
     assert.equal(h.sends.length,1,"do not repeat the evening preview by mail in the morning");
   });
 });
+
+function reviewedEvening(h:ReturnType<typeof makeHarness>) {
+  h.state=snapshot("held","Steady","2026-10-08");
+  Object.assign(h.state!,{guarded:true});
+  Object.assign(h.state!.workout!,{source:"nolio-planned",nolioRemoteId:"ptrn_123",nolioReceipt:null,originalPlan:JSON.stringify({bindingRevision:"remote-1"})});
+  h.sendTime=new Date("2026-10-07T18:00:00Z");
+  const result={preview:{heading:"Reviewed Nolio plan — preview, not cleared to execute",summary:"Bike · planned duration 10 min",steps:["1. Main set · 10 min · Z2 · RPE 4/10"],caution:"Device receipt is not confirmed, and no FIT is attached.",checkinLabel:"Check in before training."},graphic:[{name:"Main set",seconds:600,zone:"z2",phase:"active" as const}],providerRevision:"remote-1"};
+  return result;
+}
+
+test("verified Nolio evening preview includes planned PNG and exact effort, never a FIT or duplicate", async()=>withHarness(async h=>{
+  const result=reviewedEvening(h);
+  h.readEveningNolio=async()=>structuredClone(result);
+  assert.equal((await h.run(h.sendTime,true)).accepted,1);
+  assert.equal(h.sends.length,1);
+  assert.match(h.sends[0].text,/RPE 4\/10/);
+  assert.equal(h.sends[0].attachments?.length,1);
+  assert.equal(h.sends[0].attachments?.[0].filename,"planned-nolio-profile.png");
+  assert.match(h.sends[0].html,/cid:planned-nolio-profile@jmm/);
+  assert.equal((await h.run(h.sendTime,true)).accepted,0);
+  assert.equal(h.sends.length,1);
+}));
+
+test("unverified or changed Nolio readback sends nothing; no duplicate FIT fallback",async()=>{
+  for(const failAt of [1,2]) await withHarness(async h=>{
+    const result=reviewedEvening(h);let reads=0;
+    h.readEveningNolio=async()=>++reads>=failAt?null:structuredClone(result);
+    assert.equal((await h.run(h.sendTime,true)).accepted,0);
+    assert.equal(h.sends.length,0);
+    assert.equal(h.rows[0].status,"review");
+  });
+});
+
+test("revoked email permission during last provider read prevents a Nolio preview send",async()=>withHarness(async h=>{
+  const result=reviewedEvening(h);let reads=0;
+  h.readEveningNolio=async()=>{if(++reads===2)h.preference.enabled=false;return structuredClone(result);};
+  assert.equal((await h.run(h.sendTime,true)).accepted,0);
+  assert.equal(h.sends.length,0);
+}));
+
+ test("a Nolio evening plan does not resend when unrelated readiness revision changes",async()=>withHarness(async h=>{
+   const result=reviewedEvening(h);h.preference.eveningPreview=true;
+   h.readEveningNolio=async()=>structuredClone(result);
+   assert.equal((await h.run(h.sendTime)).accepted,1);
+   Object.assign(h.state!,{revision:"new-readiness-context"});
+   assert.equal((await h.run(h.sendTime)).accepted,0);
+   assert.equal(h.sends.length,1);
+ }));

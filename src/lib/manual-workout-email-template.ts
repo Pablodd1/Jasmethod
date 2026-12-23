@@ -29,6 +29,8 @@ export interface ManualWorkoutEmailInput {
   plannedRest?: boolean;
   eveningPreview?: boolean;
   nolioDelivery?: boolean;
+  /** Only a freshly verified, display-only Nolio evening plan. Never a previous FIT graphic. */
+  nolioPlannedGraphic?: boolean;
 }
 
 export interface ManualWorkoutEmailContent {
@@ -99,11 +101,15 @@ export function manualWorkoutEmail(input: ManualWorkoutEmailInput): ManualWorkou
   };
   const greeting = es ? "¡Hola!" : "Hi!";
   const plannedRest = kind === "held" && input.plannedRest === true;
-  const intro = bridge
-    ? (es ? `Tu sesión aprobada del ${date} está en el calendario de Nolio.` : `Your approved workout for ${date} is on the Nolio calendar.`)
-    : plannedRest ? (es ? `El ${date} tienes descanso planificado. No es un entrenamiento perdido ni confirma que ya descansaste. Revisa la recuperación y el check-in privado en la aplicación. No adjuntamos ningún FIT.` : `Your plan for ${date} has planned rest. This is not a missed workout or a report of completed rest. Review recovery and your private check-in in the app. No FIT is attached.`) : introductions[kind];
   const preview = kind === "held" ? input.heldPreview : null;
   const eveningPreview = kind === "held" && input.eveningPreview === true;
+  const plannedNolio = eveningPreview && !!preview && input.nolioPlannedGraphic === true;
+  const intro = bridge
+    ? (es ? `Tu sesión aprobada del ${date} está en el calendario de Nolio.` : `Your approved workout for ${date} is on the Nolio calendar.`)
+    : plannedNolio ? (es ? `Este es tu plan revisado para el ${date} en Nolio. La preparación del día aún debe confirmarse.` : `Here is your reviewed plan for ${date} on Nolio. Session-day readiness is still to be confirmed.`)
+    : plannedRest ? (es ? `El ${date} tienes descanso planificado. No es un entrenamiento perdido ni confirma que ya descansaste. Revisa la recuperación y el check-in privado en la aplicación. No adjuntamos ningún FIT.` : `Your plan for ${date} has planned rest. This is not a missed workout or a report of completed rest. Review recovery and your private check-in in the app. No FIT is attached.`) : introductions[kind];
+  const plannedGuidance = es ? ["Para preparar mañana, revisa el material y la alimentación habitual que ya toleras. No se han calculado necesidades individuales de combustible, agua, sodio ni estimulantes para esta vista previa.", "Después, confirma el plan con el check-in y deja tiempo para recuperar. Si una revisión modifica los bloques, sigue la revisión actual."] : ["To prepare for tomorrow, check your equipment and familiar, tolerated fueling. Individual fuel, water, sodium and stimulant amounts have not been calculated for this preview.", "Confirm the plan with your check-in and allow time for recovery. If a revision changes the blocks, follow the current revision."];
+  const plannedGraphicAlt = es ? "Perfil de bloques previstos en Nolio, no autorizado para ejecutar" : "Scheduled Nolio workout blocks, not cleared to execute";
   const revisionLine = `${es ? "Revisión" : "Revision"}: ${revision}.`;
   const status = bridge
     ? es ? "Comprueba los pasos en tu reloj. La recepción en el dispositivo sigue sin confirmar. No se adjunta otro FIT." : "Check the steps on your watch. Device receipt is unconfirmed. No extra FIT is attached."
@@ -114,7 +120,9 @@ export function manualWorkoutEmail(input: ManualWorkoutEmailInput): ManualWorkou
     ? es ? "Abre el plan completo para consultar el gráfico del entrenamiento, los objetivos disponibles, la preparación y la guía de alimentación."
       : "Open the full plan for your workout graphic, available targets, preparation and fueling guidance."
     : es ? "Consulta el plan actual antes de entrenar." : "View the current plan before training.";
-  const notice = bridge
+  const notice = plannedNolio
+    ? es ? "No importes otra copia si Garmin ya tiene la sesión. Revisa los cambios de mañana antes de empezar." : "Do not import another copy if Garmin already has the session. Review tomorrow’s changes before starting."
+    : bridge
     ? es ? "Usa únicamente esta revisión. Evita importar una segunda copia." : "Use only this revision. Avoid importing a second copy."
     : kind === "revised"
     ? es ? "Los adjuntos de correos anteriores no se actualizan. Usa esta revisión tras consultar el plan actual. Si ya transferiste la versión anterior, puede que tengas que eliminarla manualmente del Garmin según tu modelo; JMM no la elimina."
@@ -178,6 +186,7 @@ export function manualWorkoutEmail(input: ManualWorkoutEmailInput): ManualWorkou
     `<!doctype html><html lang="${es ? "es" : "en"}"><head><meta charset="utf-8"></head><body><main style="font-family:Arial,sans-serif;line-height:1.6;max-width:600px;margin:0 auto;color:#17202a;padding:24px">`,
     paragraph(greeting), paragraph(intro), paragraph(revisionLine), paragraph(status),
     ...(preview ? [paragraph(preview.heading), paragraph(preview.summary), ...(preview.steps ?? []).map(paragraph), paragraph(preview.caution), paragraph(preview.checkinLabel)] : []),
+    ...(plannedNolio ? [`<p><img src="cid:planned-nolio-profile@jmm" alt="${escapeHtml(plannedGraphicAlt)}" style="display:block;width:100%;max-width:552px;height:auto"></p>`, ...plannedGuidance.map(paragraph)] : []),
     `<p>${anchor(reviewLabel, links.workout)}</p>`,
     ...(notice ? [paragraph(notice)] : []),
     ...(actionable ? [...planHtml, paragraph(preparation)] : []),
@@ -190,7 +199,7 @@ export function manualWorkoutEmail(input: ManualWorkoutEmailInput): ManualWorkou
     "</main></body></html>",
   ].join("\n");
   const text = [
-    greeting, intro, revisionLine, status, ...(preview ? [preview.heading, preview.summary, ...(preview.steps ?? []), preview.caution, preview.checkinLabel] : []), `${reviewLabel}\n${links.workout}`,
+    greeting, intro, revisionLine, status, ...(preview ? [preview.heading, preview.summary, ...(preview.steps ?? []), preview.caution, preview.checkinLabel] : []), ...(plannedNolio ? [plannedGraphicAlt, ...plannedGuidance] : []), `${reviewLabel}\n${links.workout}`,
     ...(notice ? [notice] : []),
     ...(actionable ? [...planText, preparation] : []),
     ...(actionable && !bridge ? [steps.map((step, index) => `${index + 1}. ${step}`).join("\n"), caveat,

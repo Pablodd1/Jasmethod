@@ -50,3 +50,21 @@ test("provider failure reasons are bounded codes and never expose response error
  }
  const invalid=await coachDialogueAnswer(input,{env,fetch:async()=>response("Your FTP is 330 watts.")});assert.equal(invalid.failureReason,"policy_output");
 });
+
+test("explicit DeepSeek text-only consent selects DeepSeek, isolates its history and never falls back to OpenAI",async()=>{
+ const both={...env,DEEPSEEK_API_KEY:"synthetic-deepseek-key"};
+ const deep={...input,textProviderConsent:"deepseek"};
+ const meta={manualDialoguePolicy:MANUAL_DIALOGUE_POLICY,manualDialogueGeneration:4,manualDialogueConsent:true,messageOrigin:"athlete_authored"};
+ const rows=[{role:"user",content:"OPENAI_CANARY",metadata:JSON.stringify({...meta,textProviderConsent:"openai"})},{role:"assistant",content:"LEGACY_OPENAI_CANARY",metadata:JSON.stringify(meta)},{role:"user",content:"DEEPSEEK_CANARY",metadata:JSON.stringify({...meta,textProviderConsent:"deepseek"})},{role:"assistant",content:"OLD_GENERATION_CANARY",metadata:JSON.stringify({...meta,textProviderConsent:"deepseek",manualDialogueGeneration:3})}];
+ const history=manualDialogueHistory(rows,4,"deepseek");assert.deepEqual(history.map(x=>x.content),["DEEPSEEK_CANARY"]);
+ assert.deepEqual(manualDialogueHistory(rows,4,"openai").map(x=>x.content),["OPENAI_CANARY","LEGACY_OPENAI_CANARY"]);
+ let calls=0;
+ for(const patch of [{manualDialogueConsent:false},{externalConsent:false},{messageOrigin:"device"},{image:{}},{message:"Review my Garmin record"}])assert.equal((await coachDialogueAnswer({...deep,...patch},{env:both,fetch:async()=>{calls++;throw Error("must not send")}})).status,"policy_local");
+ assert.equal((await coachDialogueAnswer(deep,{env:{...both,DEEPSEEK_API_KEY:undefined},fetch:async()=>{calls++;throw Error("must not fallback")}})).status,"not_configured");assert.equal(calls,0);
+ const result=await coachDialogueAnswer({...deep,history},{env:both,fetch:async(url,init)=>{calls++;assert.equal(url,"https://api.deepseek.com/chat/completions");const body=JSON.parse(init?.body as string);assert.equal(body.model,"deepseek-flash");assert.equal(body.messages.at(-2).content,"DEEPSEEK_CANARY");assert.doesNotMatch(init?.body as string,/OPENAI_CANARY|OLD_GENERATION_CANARY/);return response();}});
+ assert.equal(result.status,"answered");assert.equal(calls,1);
+ const failed=await coachDialogueAnswer({...deep,history},{env:both,fetch:async(url)=>{calls++;assert.equal(url,"https://api.deepseek.com/chat/completions");return Response.json({},{status:503});}});
+ assert.equal(failed.status,"unavailable");assert.equal(calls,2);
+ assert.throws(()=>parseConversationInput({message:"My text",externalConsent:true,textProviderConsent:"deepseek"}));
+ assert.throws(()=>parseConversationInput({message:"My text",manualDialogueConsent:true,messageOrigin:"athlete_authored",externalConsent:true,textProviderConsent:"deepseek",image:{}}));
+});
