@@ -41,7 +41,7 @@ function fixture(actorId='coach',role='coach',assigned=true,metricRestricted=fal
   auditLog:list('audit',[{id:'audit',action:'workout.update',createdAt:date,actor:{name:'Coach'},entityId:'private-provider-id',before:'restricted-before',after:'restricted-after'}]),trainingPlan:{findFirst:async()=>null}};
  const deps:Record<string,unknown>={'@/lib/db':{prisma},'@/lib/auth':{getCurrentUser:async()=>actorId?{id:actorId,role}:null},'@/lib/access':{ApiError,canCoach:(actor:any)=>['admin','coach'].includes(actor.role),canAccessAthlete:async()=>assigned,errorResponse:(error:ApiError)=>Response.json({error:error.message},{status:error.status||500})},
   '@/lib/coaching':{coachingSummary},'@/lib/activity-disclosure':disclosure,'@/lib/activity-reconciliation':{readActivityDecisions:async()=>[]},'@/lib/dates':dates,'@/lib/workout-update':{workoutRevision:()=> 'revision'},'@/lib/profile-service':{profileRevision:()=> 'profile'},
-  '@/lib/j-metrics':jMetrics,'@/lib/cycle-review':cycleReview,'@/lib/sport-heart-rate':sportHeartRate,'@/lib/sport-evidence':sportEvidence,'@/lib/derived-activity-policy':{derivedActivityPolicy},'@/lib/superseded-workout':supersededWorkout};
+  '@/lib/j-metrics':jMetrics,'@/lib/cycle-review':cycleReview,'@/lib/sport-heart-rate':sportHeartRate,'@/lib/sport-evidence':sportEvidence,"@/lib/nolio-bridge": {onBridge:()=>false}, '@/lib/derived-activity-policy':{derivedActivityPolicy},'@/lib/superseded-workout':supersededWorkout};
  const mod:any={exports:{}};vm.runInNewContext(ts.transpileModule(fs.readFileSync('src/app/api/admin/athletes/[id]/route.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{module:mod,exports:mod.exports,Request,Response,URL,Date,require:(key:string)=>{if(key in deps)return deps[key];throw Error(key)}});
  return{run:()=>mod.exports.GET(new Request('https://app.example/api/admin/athletes/athlete'),{params:Promise.resolve({id:'athlete'})}),reads:()=>reads,queries};
 }
@@ -89,7 +89,7 @@ function dailyRoute(file:string,owner=false){
   '@/lib/dates':{dayBounds:()=>({start:date,end:new Date(+date+86400000),key:'2026-10-21'}),dateKey:()=> '2026-10-21',addDaysKey:()=> '2026-10-20',localDate:()=>date},
   '@/lib/canonical-session':{SessionResolutionError:class extends Error {}},'@/lib/planning-setup-store':{readPlanningSetup:async()=>({setup:null})},
   '@/lib/daily-input-context':{readDailyInputContext:async()=>({metrics:{},completedWorkouts:[{sourceRecords:[{aiEligibility:'strava'}]}]})},
-  '@/lib/derived-activity-policy':{derivedActivityPolicy},
+  "@/lib/nolio-bridge": {onBridge:()=>false}, '@/lib/derived-activity-policy':{derivedActivityPolicy},
   '@/lib/calendar-workouts':{currentWorkoutWhere:()=>({}),currentOrReportedWorkoutWhere:()=>({}),isCurrentWorkout:()=>true},'@/lib/activity-disclosure':disclosure,
  };
  const mod:any={exports:{}};vm.runInNewContext(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{module:mod,exports:mod.exports,Request,Response,URL,Date,require:(key:string)=>deps[key]??{}});

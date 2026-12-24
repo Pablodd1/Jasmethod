@@ -13,7 +13,7 @@ test("calendar race month bounds and display preserve entered calendar days acro
   const deps:Record<string,unknown>={
    '@/lib/prescription':prescription,'@/lib/calendar-workouts':calendarWorkouts,'@/lib/activity-reconciliation':{readActivityDecisions:async()=>[]},
    "@/lib/workout-update":{workoutRevision:()=>"fixture"},"next/server":{NextResponse:Response},"@/lib/dates":dates,"@/lib/access":{},
-   "@/lib/auth":{getCurrentUser:async()=>({id:"athlete",timezone})},
+   "@/lib/nolio-bridge": {onBridge:()=>false}, "@/lib/auth":{getCurrentUser:async()=>({id:"athlete",timezone})},
    "@/lib/db":{prisma:{calendarEvent:{findMany:async()=>[]},workout:{findMany:async()=>[]},trainingPlan:{findMany:async()=>[]},race:{findMany:async({where}:any)=>{assert.equal(where.userId,"athlete");assert.equal(where.date.gte.toISOString(),"2026-11-01T00:00:00.000Z");assert.equal(where.date.lt.toISOString(),"2026-12-01T00:00:00.000Z");return rows.filter(row=>row.date>=where.date.gte&&row.date<where.date.lt)}}}},
   };
   const compiled=ts.transpileModule(fs.readFileSync("src/app/api/calendar/route.ts","utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
