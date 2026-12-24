@@ -652,7 +652,7 @@ export function CoachConversation({ fullPage = false, es, athleteId, offline = f
     </div>
     {capabilities.personalDialogue === true && (
     <details className="shrink-0 max-h-[30dvh] overflow-y-auto rounded-xl border bg-white px-3">
-      <summary className={`cursor-pointer min-h-11 content-center text-sm font-medium ${focus}`}>{providerName} · {personalDialogue ? (es ? "Chat con IA activo" : "AI chat active") : (es ? "Activar chat con IA" : "Enable AI chat")}</summary>
+      <summary className={`cursor-pointer min-h-11 content-center text-sm font-medium ${focus}`}>{(capabilities.deepSeek || personalDialogue) && `${providerName} · `}{personalDialogue ? (es ? "Chat con IA activo" : "AI chat active") : (es ? "Activar chat con IA" : "Enable AI chat")}</summary>
       {capabilities.deepSeek && textConfigured && <label className="flex gap-2 items-center py-2">
         {es ? "Proveedor de chat" : "Chat provider"}
         <select className="min-h-11 rounded border p-2" disabled={blocked || imageBusy} value={dialogueProvider}
