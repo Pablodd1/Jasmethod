@@ -6,7 +6,7 @@ import { bridgeWindow, deliverBridge, digestContent } from "./nolio-digest";
 
 const user = {id:"fixture",timezone:"America/New_York",language:"es"};
 const day = "2027-01-09";
-function fixture() {
+function fixture(zone=user.timezone) {
   const row = {id:"ptrn_42",group:"fixture-group",athletes:["other","owner"],revision:"one",
     name:"Series <control>",date_start:day,sport:"run",description:"Movilidad y progresivos",
     duration:{value:2580,unit:"s"},distance:{value:3.2,unit:"km"},has_structured_workout:true,
@@ -19,7 +19,7 @@ function fixture() {
       state.actualReads++;
       return {has_more:false,data:[{user:"owner",date_start:state.detail.date_start,planned:row.id,source:"garmin",restriction:state.restricted,duration:{value:120,unit:"s"}}]};
     }
-    if(path==="me/") return {id:"owner",timezone:user.timezone};
+    if(path==="me/") return {id:"owner",timezone:zone};
     if(path.startsWith("settings/")) return {has_more:false,data:[{name:"Carrera",sport:"run"}]};
     if(path.startsWith("planned/trainings/?")) return {has_more:state.more,data:state.rows.filter(r=>path.includes("date_from="+r.date_start))};
     assert.match(path,/^planned\/trainings\/ptrn_42\//);
@@ -27,6 +27,18 @@ function fixture() {
   }};
   return {state,read:(d=day)=>bridgeDay(user,d,api),review:()=>bridgeDay(user,state.detail.date_start,api,true)};
 }
+test("floating dates survive a timezone mismatch, timed or ambiguous rows do not",async()=>{
+  const f=fixture("America/Chicago");
+  await assert.rejects(f.read());
+  Object.assign(f.state.detail,{time:null,moment:null});
+  assert.ok((await f.read())[0].header.startsWith(day));
+  f.state.detail={...f.state.detail};
+  Object.assign(f.state.detail,{time:"23:30"});
+  await assert.rejects(f.read());
+  Object.assign(f.state.detail,{time:null});
+  Object.assign(f.state.rows[0],{moment:"morning"});
+  await assert.rejects(f.read());
+});
 test("read-only exchange requires read scopes without a publishing grant",async()=>{
   const cfg={clientId:"fixture",clientSecret:"fixture",redirectUri:"https://example.invalid/callback"};
   const grants=new URL(nolioAuthUrl(cfg,"state",true)).searchParams.get("scope")!;

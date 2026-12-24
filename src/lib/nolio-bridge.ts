@@ -86,7 +86,11 @@ export async function bridgeDay(user: Athlete, day: string, api = {auth:nolioAut
   requireMatch(owner && scope?.split(/\s+/).includes("planned:read") && scope.split(/\s+/).includes("settings:read"));
   const read = (path:string) => api.read(token,path);
   const me = await read("me/");
-  requireMatch(me.id === owner && me.timezone === user.timezone);
+  requireMatch(me.id === owner && typeof me.timezone === "string" && me.timezone.trim());
+  // A floating calendar date has no instant to convert. Keep alert clocks in JMM.
+  const sameZone = me.timezone === user.timezone;
+  if (!sameZone) new Intl.DateTimeFormat("en", { timeZone: me.timezone });
+  const safeDate = (r: Row) => sameZone || (r.time === null && r.moment === null);
   async function list() {
     const page = await read("planned/trainings/?date_from="+day+"&date_to="+day+"&limit=100&with_revision=true");
     requireMatch(page.has_more === false && Array.isArray(page.data));
@@ -94,7 +98,7 @@ export async function bridgeDay(user: Athlete, day: string, api = {auth:nolioAut
     for (const r of page.data) {
       requireMatch(Array.isArray(r.athletes) && r.athletes.length);
       if (!r.athletes.includes(owner)) continue;
-      requireMatch(remoteId.test(r.id) && r.date_start === day && typeof r.revision === "string" && r.revision &&
+      requireMatch(safeDate(r) && remoteId.test(r.id) && r.date_start === day && typeof r.revision === "string" && r.revision &&
         (!rows.has(r.id) || rows.get(r.id) === r.revision));
       rows.set(r.id,r.revision);
     }
@@ -108,11 +112,11 @@ export async function bridgeDay(user: Athlete, day: string, api = {auth:nolioAut
     for (const [id,rev] of before) {
       const r = await read("planned/trainings/"+id+"/?with_description_html=true");
       const sport = sports.data.find((s:Row)=>s.sport === r.sport)?.name;
-      requireMatch(sport && r.id === id && r.revision === rev && r.date_start === day &&
+      requireMatch(safeDate(r) && sport && r.id === id && r.revision === rev && r.date_start === day &&
         Array.isArray(r.athletes) && r.athletes.includes(owner));
       result.push(prescription(r,sport,user));
     }
-    if(includeResults && process.env.ENABLE_NOLIO_RESULTS==="true" && scope.split(/\s+/).includes("real:read") &&
+    if(sameZone && includeResults && process.env.ENABLE_NOLIO_RESULTS==="true" && scope.split(/\s+/).includes("real:read") &&
        day<=dateKey(new Date(),user.timezone)){
       // No inferred pairing by date or title. A restricted or ambiguous result is never analyzed.
       const page=await read("real/trainings/?date_from="+day+"&date_to="+day+"&limit=100").catch(()=>null);
