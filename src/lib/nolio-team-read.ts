@@ -1,3 +1,4 @@
+import { productionCalendar } from "./nolio-team-gate";
 import { createHmac, createHash } from "node:crypto";
 import { ApiError } from "./access";
 import { nolioRequest } from "./nolio-client";
@@ -10,7 +11,7 @@ type Config = { clientId: string; clientSecret: string; redirectUri: string };
 export function teamConfig(): Config | null {
   const { VERCEL_ENV, NEXT_PUBLIC_APP_URL, NOLIO_TEAM_CLIENT_ID: clientId,
     NOLIO_TEAM_CLIENT_SECRET: clientSecret } = process.env;
-  if (VERCEL_ENV !== "preview" || !clientId || !clientSecret || !NEXT_PUBLIC_APP_URL ||
+  if ((VERCEL_ENV !== "preview" && !productionCalendar()) || !clientId || !clientSecret || !NEXT_PUBLIC_APP_URL ||
       clientId === process.env.NOLIO_CLIENT_ID) return null;
   try {
     const base = new URL(NEXT_PUBLIC_APP_URL);

@@ -4,15 +4,15 @@ import { prisma } from "./db";
 import { nolioExchange } from "./nolio-oauth";
 import { teamConfig } from "./nolio-team-read";
 
-import { calendarPilot,calendarScope } from "./nolio-team-gate";
+import { calendarOwner,calendarPilot,calendarScope } from "./nolio-team-gate";
 
 export async function connectCalendar(userId:string,state:string,code:string) {
   const cfg = teamConfig();
-  if(!cfg || !calendarPilot(userId)) throw new ApiError("Preview unavailable.",403);
+  if(!cfg || !calendarPilot(userId)) throw new ApiError("Calendar unavailable.",403);
   const token = await nolioExchange(cfg,code,state,true);
   const owner = token.athlete.id;
-  if(owner !== process.env.JMM_NOLIO_PREVIEW_OWNER || !calendarScope(token.scope) ||
-     !Number.isFinite(token.expires_in) || token.expires_in<=0)
+  if(owner !== calendarOwner() || !calendarScope(token.scope) ||
+     !token.refresh_token || !Number.isFinite(token.expires_in) || token.expires_in<=0)
     throw new ApiError("Check the Nolio account, calendar permissions and token expiry.",403);
   const data = {status:"connected",externalRef:owner,scope:token.scope,
     tokenEnc:encryptSecret(token.access_token),refreshEnc:token.refresh_token?encryptSecret(token.refresh_token):null,

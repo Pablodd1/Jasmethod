@@ -15,7 +15,7 @@ export async function POST(req: Request) {
   if (!user) return new Response(null, { status: 401 });
   const calendar = (req.headers.get("content-type")??"").startsWith("application/x-www-form-urlencoded") &&
     (await req.formData()).get("intent")==="calendar";
-  if(calendar && !calendarPilot(user.id)) return new Response(null,{status:403});
+  if((!calendar && process.env.VERCEL_ENV !== "preview") || (calendar && !calendarPilot(user.id))) return new Response(null,{status:403});
   const provider = calendar ? calendarProvider : teamProvider;
   const state = createOAuthState(provider);
   await prisma.oAuthTransaction.create({

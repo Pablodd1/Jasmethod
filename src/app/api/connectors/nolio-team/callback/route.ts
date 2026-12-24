@@ -37,6 +37,7 @@ export async function GET(req: Request) {
         return Response.redirect(new URL("/today",cfg.redirectUri),303);
       }
     }
+    if(process.env.VERCEL_ENV !== "preview") return reply({error:"Invalid calendar authorization."},403);
     const claim = await prisma.oAuthTransaction.updateMany({
       where: { state, provider: teamProvider, userId: user.id, usedAt: null, expiresAt: { gt: now } },
       data: { usedAt: now },
