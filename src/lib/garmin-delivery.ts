@@ -1,3 +1,4 @@
+import { onBridge } from "./nolio-bridge";
 import { prisma } from "./db";
 import { GarminError, GarminBudgetError, garminConfig } from "./garmin-config";
 import { getGarminAuthorization } from "./garmin-oauth";
@@ -71,6 +72,7 @@ export async function currentGarminSession(athleteId:string,sessionId:string) {
   return (await effectivePrescription(athleteId,sessionId))?.canonical ?? null;
 }
 export async function publishGarminWorkout(input:{athleteId:string;sessionId:string;expectedRevision:string;cancel?:boolean;automatic?:boolean}) {
+  if(onBridge(input.athleteId) && !input.cancel) throw new GarminError("garmin_training_unavailable","Nolio handles device delivery.",409);
   garminConfig();
   if (process.env.ENABLE_GARMIN_TRAINING !== "true") throw new GarminError("garmin_training_unavailable","Direct Garmin training is awaiting verified production activation.",503);
   const protocol = createGarminTrainingProtocol(async (url,init) => {await reserveGarminRequest(input.athleteId);return fetch(url,init);});

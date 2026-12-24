@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { dateKey } from "@/lib/dates";
 import { ProtectedPage } from "@/components/gate";
+import { NolioSchedule } from "@/components/nolio-schedule";
 import { useAuth } from "@/components/auth";
 import {
   startOfMonth,
@@ -61,6 +62,7 @@ function fmtMin(min: number, language: "en" | "es" = "en") {
 
 export default function CalendarPage() {
   const { user } = useAuth();
+  if (user?.nolioBridge) return <NolioSchedule user={user} key={user.id}/>;
   return <TrainingCalendar key={user?.id ?? "signed-out"} />;
 }
 

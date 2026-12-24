@@ -1,3 +1,5 @@
+import { onBridge } from "./nolio-bridge";
+import { bridgeWindow, deliverBridge } from "./nolio-digest";
 import { manualEmailLanguage } from "./manual-workout-email-locale";
 import { prisma } from "./db";
 import { SessionResolutionError } from "./canonical-session";
@@ -53,6 +55,22 @@ export async function reconcileManualWorkoutEmails(now = new Date(), onlyUserId?
     const language = manualEmailLanguage(pref.user.language);
     if (!language) { unsupportedLanguage++; continue; }
     if (!eligibleManualEmail(pref, pref.user.email) || pref.timezone !== pref.user.timezone) continue;
+    if(onBridge(pref.userId)) {
+      const window = bridgeWindow(now,pref);
+      if(window && pref.daily) {
+        const status = await deliverBridge({user:pref.user,window,channel:"email",origin,recipient:pref.user.email,
+          allowed:async()=>{
+            const fresh=await prisma.manualWorkoutEmailPreference.findUnique({where:{userId:pref.userId},include:{user:{select:{email:true,timezone:true}}}});
+            return !!fresh && fresh.user.email===pref.user.email && fresh.user.timezone===pref.timezone &&
+              fresh.updatedAt.getTime()===pref.updatedAt.getTime() && eligibleManualEmail(fresh,fresh.user.email) &&
+              bridgeWindow(dependencies.clock(),fresh)?.day===window.day;
+          },
+          send:({subject,text,html})=>dependencies.send({to:pref.user.email,subject,text,html})
+        }).catch(()=>"held");
+        if(status==="accepted"){ queued++; accepted++; }
+      }
+      continue;
+    }
     const bounds = dayBounds(pref.timezone, now);
     const evening = eveningPilot || pref.eveningPreview;
     const eveningTarget = evening ? manualEmailEveningTarget(pref.timezone, now) : null;

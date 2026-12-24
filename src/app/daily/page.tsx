@@ -6,6 +6,7 @@ import "@/components/daily-training/universal-workout-card.css";
 import { Suspense, useEffect, useState, useCallback, useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
+import { NolioSchedule } from "@/components/nolio-schedule";
 import { useAuth } from "@/components/auth";
 import { unitsOf } from "@/lib/units";
 import { DailyEnvironmentCard } from "@/components/daily-training/DailyEnvironmentCard";
@@ -153,5 +154,7 @@ function DailyTrainingPageContent() {
 }
 
 export default function DailyTrainingPage() {
+  const { user } = useAuth();
+  if (user?.nolioBridge) return <NolioSchedule user={user} key={user.id}/>;
   return <Suspense fallback={<main className="jmm-screen" role="status"><p>Loading training… / Cargando entrenamiento…</p></main>}><DailyTrainingPageContent /></Suspense>;
 }

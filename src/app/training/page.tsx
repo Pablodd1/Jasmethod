@@ -35,6 +35,7 @@ import { SavedWorkoutPreviewCard } from "@/components/daily-training/SavedWorkou
 import { UniversalWorkoutCardLoader } from "@/components/daily-training/UniversalWorkoutCard";
 import { addDaysKey, dateKey } from "@/lib/dates";
 import { ProtectedPage } from "@/components/gate";
+import { NolioSchedule } from "@/components/nolio-schedule";
 import { useAuth } from "@/components/auth";
 import {
   analyzeHydration,
@@ -62,6 +63,7 @@ function fmtMin(min: number) {
 
 export default function TrainingPage() {
   const { user } = useAuth();
+  if (user?.nolioBridge) return <NolioSchedule user={user} key={user.id}/>;
   return <TrainingPageContent key={user?.id || "signed-out"} />;
 }
 

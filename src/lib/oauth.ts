@@ -1,3 +1,4 @@
+import { onBridge } from "./nolio-bridge";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "./auth";
@@ -175,6 +176,7 @@ export async function authorize(req: Request, provider: string, options?: { mode
       },
     );
     const url = new URL(p.auth(cfg, state));
+    if(provider==="nolio" && onBridge(user.id)) url.searchParams.set("scope",url.searchParams.get("scope")!.split(" ").filter(s=>s!=="planned:write").join(" "));
     url.searchParams.set("state", state);
     // Smoke runs need only the short-lived access token; never request offline access.
     if (smoke) {
