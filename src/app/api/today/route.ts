@@ -1,3 +1,4 @@
+import { onBridge } from "@/lib/nolio-bridge";
 import { verifiedDeviceReview } from "@/lib/device-checkin";
 import { unitsOf } from "@/lib/units";
 import { savedCycleSummary } from "@/lib/training-cycle";
@@ -31,6 +32,7 @@ export const dynamic = "force-dynamic";
 export async function GET(req: Request) {
   try {
     const { actor, athlete: user } = await trainingAccess(req);
+    if(onBridge(user.id)) throw new ApiError("Use the Nolio day view.",409);
     const { start, end, key } = dayBounds(user.timezone);
     const currentPlan = await prisma.trainingPlan.findFirst({ where: { userId: user.id, status: "active" }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], select: { id:true, name:true, startDate:true, weeks:true, raceDate:true } });
     // A cheap read displays saved instructions while richer context resolves.

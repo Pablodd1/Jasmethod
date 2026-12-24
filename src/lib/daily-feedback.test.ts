@@ -83,7 +83,7 @@ test("daily feedback refresh waits for verified saving, uses the new revision, a
     "@/lib/units": units,
     react: { Suspense: React.Suspense, useState: (value: any) => value?.kind === "loading" ? [current, (next: any) => { current = next; }] : [value, () => {}], useRef: (value: unknown) => ({ current: value }), useEffect: () => {}, useCallback: (callback: unknown) => callback },
     "next/navigation": { useSearchParams: () => new URLSearchParams({ sessionId: selectedSessionId }), useRouter: () => ({ push: () => {} }) },
-    "@/components/auth": { useAuth: () => ({ user: { language: "en" } }) }, "next/link": { default: "a" },
+    "@/components/nolio-schedule":{}, "@/components/auth": { useAuth: () => ({ user: { language: "en" } }) }, "next/link": { default: "a" },
     "@/components/daily-training/DailyEnvironmentCard": { DailyEnvironmentCard: "environment" },
     "@/components/daily-training/DailyTrainingScreen": { DailyTrainingScreen },
     "@/components/daily-training/training-read": { TrainingReadError: Error, readTrainingJson: async (path: string, options: any) => {

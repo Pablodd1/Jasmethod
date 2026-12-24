@@ -71,7 +71,7 @@ function fixture(root,options={}) {
     }},
   },{process:{env}});
   const oauth=load(root,'src/lib/oauth.ts',{
-    './nolio-oauth':require('./nolio-oauth'),
+    "./nolio-bridge":{onBridge:()=>false}, './nolio-oauth':require('./nolio-oauth'),
     'next/server':{NextResponse},'next/headers':{cookies:()=>({get:key=>jar.has(key)?{value:jar.get(key)}:undefined,set:(key,value,opts)=>opts.maxAge===0?jar.delete(key):jar.set(key,value)})},
     './auth':{getCurrentUser:async()=>sessionUser?{id:sessionUser}:null},'./db':{prisma:db},
     './crypto':{encryptSecret:value=>'enc:v1:fixture:'+value},'./importers':importers,'./oauth-state':state,

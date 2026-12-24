@@ -1,3 +1,4 @@
+import { onBridge } from "@/lib/nolio-bridge";
 import { trainingAccess, errorResponse, ApiError } from "@/lib/access";
 import { prisma } from "@/lib/db";
 import { evidencedTargetProfile } from "@/lib/anchor-evidence";
@@ -12,6 +13,7 @@ const headers = { "Cache-Control": "private, no-store", "X-Content-Type-Options"
 export async function GET(req: Request) {
   try {
     const { athlete } = await trainingAccess(req);
+    if(onBridge(athlete.id)) throw new ApiError("Use the Nolio day view.",409);
     const query = new URL(req.url).searchParams;
     const id = query.get("sessionId");
     if (query.getAll("sessionId").length !== 1 || !validSavedSessionId(id)) throw new ApiError("Invalid session ID");

@@ -1,5 +1,6 @@
 "use client";
 import {isProtectedProfileAnswer,type ProtectedProfileAnswer} from "@/lib/coach-profile-reference";
+import { useAuth } from "@/components/auth";
 import { CoachRecoveryReview, CoachTodayReview } from "./CoachTodayReview";
 import { CoachRacePlan } from "./CoachRacePlan";
 import { CoachGarminDeliveryStatus } from "./CoachGarminDeliveryStatus";
@@ -70,6 +71,7 @@ export function CoachConversation({ fullPage = false, es, athleteId, offline = f
   const id = useId();
   const [profileAnswerState,setProfileAnswer]=useState<{athleteId:string;answer:ProtectedProfileAnswer}|null>(null);
   const profileAnswer=profileAnswerState?.athleteId===athleteId?profileAnswerState.answer:null;
+  const bridge = useAuth().user?.nolioBridge;
   const [showTodayReview, setShowTodayReview] = useState(false);
   const [chatOptions, setChatOptions] = useState(false);
   const [reviewVersion, setReviewVersion] = useState(0);
@@ -514,7 +516,8 @@ export function CoachConversation({ fullPage = false, es, athleteId, offline = f
       {localReview === "race_plan" && !offline && <CoachRacePlan key={`${athleteId}:${latestMessageId}`} es={es} imperial={displayUnits==="imperial"} />}
       {localReview === "recovery" && <CoachRecoveryReview es={es} />}
       {localReview === "garmin" && !offline && <CoachGarminDeliveryStatus key={`${athleteId}:${latestMessageId}`} sessions={allSessions} initialSessionId={sessionId || undefined} es={es} />}
-      {!localReview && showTodayReview && <CoachTodayReview key={`${athleteId}:${reviewVersion}`} es={es} selectedId={sessionId} onSelect={setSessionId} onSaved={async () => { await onConfirmed(); await load(); }} onClose={() => setShowTodayReview(false)} />}
+      {bridge && showTodayReview && <a href="/today" className="block p-4 underline">{es?"Ver el entrenamiento de Nolio":"View Nolio workout"}</a>}
+      {!bridge && !localReview && showTodayReview && <CoachTodayReview key={`${athleteId}:${reviewVersion}`} es={es} selectedId={sessionId} onSelect={setSessionId} onSaved={async () => { await onConfirmed(); await load(); }} onClose={() => setShowTodayReview(false)} />}
     </div>}
     <div ref={commanderAnchor} tabIndex={-1} className={focus}><CoachCommanderWorkspace compact={fullPage} requestedArea={commanderRequest?.area} requestKey={commanderRequest?.key} athleteId={athleteId} es={es} messages={messages} sessionId={sessionId} sessions={allSessions} onSelectSession={setSessionId} disabled={offline||!loaded||needsReload||!!operation} onBusy={setCommanderBusy} onSaved={async()=>{setReviewVersion(value=>value+1);await onConfirmed();await load();}}/></div>
 

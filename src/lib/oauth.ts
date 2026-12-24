@@ -175,8 +175,7 @@ export async function authorize(req: Request, provider: string, options?: { mode
         path: `/api/connectors/${provider}`,
       },
     );
-    const url = new URL(p.auth(cfg, state));
-    if(provider==="nolio" && onBridge(user.id)) url.searchParams.set("scope",url.searchParams.get("scope")!.split(" ").filter(s=>s!=="planned:write").join(" "));
+    const url = new URL(provider==="nolio" ? nolioAuthUrl(cfg,state,onBridge(user.id)) : p.auth(cfg,state));
     url.searchParams.set("state", state);
     // Smoke runs need only the short-lived access token; never request offline access.
     if (smoke) {
@@ -244,7 +243,7 @@ export async function callback(req: Request, provider: string) {
     return redirect("authorization_declined");
   try {
     const { p, cfg } = config(provider, smoke);
-    const token: any = p.key === "nolio" ? await nolioExchange(cfg, code, state) : await p.exchange(cfg, code);
+    const token: any = p.key === "nolio" ? await nolioExchange(cfg, code, state, onBridge(userId)) : await p.exchange(cfg, code);
     if (!token.access_token) throw new Error("No access token returned");
     if (smoke) {
       const scopes = typeof token.scope === "string" ? token.scope.split(/\s+/) : [];

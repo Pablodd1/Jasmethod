@@ -1,3 +1,4 @@
+import { nolioAuthUrl, nolioExchange } from "./nolio-oauth";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { bridgeDay } from "./nolio-bridge";
@@ -12,16 +13,48 @@ function fixture() {
     workout:[{kind:"step",distance:{value:400,unit:"m"},targets:[{type:"raw",value:"4:10",unit:"/km"}]},
       {kind:"step",duration:{value:90,unit:"s"},intensity:"rest",targets:[{type:"no_target"}],lap_advance:true}]};
   const auth = {owner:"owner",scope:"planned:read settings:read",token:"fictional",publishing:null};
-  const state = {rows:[row,row,{...row,id:"ptrn_88",athletes:["other"]}],detail:row,auth,more:false};
+  const state = {actualReads:0,restricted:false,rows:[row,row,{...row,id:"ptrn_88",athletes:["other"]}],detail:row,auth,more:false};
   const api = {auth:async()=>auth,read:async(_:string,path:string)=>{
+    if(path.startsWith("real/")){
+      state.actualReads++;
+      return {has_more:false,data:[{user:"owner",date_start:state.detail.date_start,planned:row.id,source:"garmin",restriction:state.restricted,duration:{value:120,unit:"s"}}]};
+    }
     if(path==="me/") return {id:"owner",timezone:user.timezone};
     if(path.startsWith("settings/")) return {has_more:false,data:[{name:"Carrera",sport:"run"}]};
     if(path.startsWith("planned/trainings/?")) return {has_more:state.more,data:state.rows.filter(r=>path.includes("date_from="+r.date_start))};
     assert.match(path,/^planned\/trainings\/ptrn_42\//);
     return state.detail;
   }};
-  return {state,read:(d=day)=>bridgeDay(user,d,api)};
+  return {state,read:(d=day)=>bridgeDay(user,d,api),review:()=>bridgeDay(user,state.detail.date_start,api,true)};
 }
+test("read-only exchange requires read scopes without a publishing grant",async()=>{
+  const cfg={clientId:"fixture",clientSecret:"fixture",redirectUri:"https://example.invalid/callback"};
+  const grants=new URL(nolioAuthUrl(cfg,"state",true)).searchParams.get("scope")!;
+  assert.ok(!grants.includes(":write") && grants.includes("planned:read"));
+  const original=globalThis.fetch;
+  let scope="settings:read";
+  globalThis.fetch=async url=>Response.json(String(url).endsWith("/me/")?{id:"usr_fixture"}:{access_token:"fixture",scope});
+  try{
+    await assert.rejects(nolioExchange(cfg,"code","state",true),/permissions/);
+    scope=grants;
+    assert.equal((await nolioExchange(cfg,"code","state",true)).athlete.id,"usr_fixture");
+  }finally{globalThis.fetch=original;}
+});
+test("only explicit results consent and an unrestricted owner match can show completed work",async()=>{
+  const prev=process.env.ENABLE_NOLIO_RESULTS;
+  process.env.ENABLE_NOLIO_RESULTS="true";
+  try {
+    const {state,review}=fixture();
+    state.detail.date_start="2020-01-09";
+    assert.equal((await review())[0].actual,undefined);
+    assert.equal(state.actualReads,0);
+    state.auth.scope+=" real:read";
+    state.restricted=true;
+    assert.equal((await review())[0].actual,undefined);
+    state.restricted=false;
+    assert.match((await review())[0].actual!,/Garmin/);
+  } finally {if(prev===undefined)delete process.env.ENABLE_NOLIO_RESULTS;else process.env.ENABLE_NOLIO_RESULTS=prev;}
+});
 test("group scoped read, revision, reschedule and deletion never merge a generated plan",async()=>{
   const {state,read}=fixture();
   const rows=await read();

@@ -30,7 +30,7 @@ function syntheticSync(options: { moved?: boolean; failDelete?: boolean; approve
   };
   const deps: Record<string, unknown> = {
     "./manual-workout-calendar": calendar, "./calendar-workouts": visibility, "./dates": dates, "./device-metric-snapshot":deviceMetricSnapshot,
-    "./db": { prisma },
+    "./nolio-bridge":{onBridge:()=>false}, "./db": { prisma },
     "./manual-workout-email-locale": { manualEmailLanguage: () => "en" },
     "./manual-workout-email": { eligibleManualEmail: () => false, manualEmailConfigured: () => false },
     "./manual-workout-email-content": { manualWorkoutCalendarDescription: () => { throw Error("Private guidance must not be shared without opt-in"); } },

@@ -7,7 +7,7 @@ export async function GET(req: Request) {
   if (!user || !onBridge(user.id)) return new Response(null,{status:403});
   const day = new URL(req.url).searchParams.get("day") || dateKey(new Date(),user.timezone);
   try {
-    const sessions = await bridgeDay(user,day);
+    const sessions = await bridgeDay(user,day,undefined,true);
     return Response.json({day,sessions, userId:user.id},{headers:{"Cache-Control":"private, no-store"}});
   } catch {
     return new Response(null,{status:503});

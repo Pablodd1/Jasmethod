@@ -37,7 +37,7 @@ function fixture(records:any[], failAt?:number) {
   const deps:Record<string,any> = {
     "./dates":dates,
     "./device-metric-snapshot":deviceMetricSnapshot,
-    "./db":{prisma:{
+    "./nolio-bridge":{onBridge:()=>false}, "./db":{prisma:{
       user:{findUniqueOrThrow:async()=>({timezone:"UTC",profile:null})},
       connector:{findMany:async()=>[{id:"connector",provider:"strava",tokenEnc:"synthetic",lastSyncAt:new Date("2026-10-01")}],updateMany:async(arg:any)=>{updates.push(arg);return{count:1};}},
       $transaction:async(fn:any)=>fn({$executeRaw:async()=>1,athleteProfile:{findUnique:async()=>null}}),

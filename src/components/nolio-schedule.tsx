@@ -45,13 +45,14 @@ export function NolioSchedule({user}:{user:{id:string;language?:string;timezone?
     return ()=>{controller.abort(); clearInterval(timer); window.removeEventListener("focus",refresh);};
   },[day,user.id,attempt]);
   const current = day || data?.day || dateKey(new Date(),user.timezone);
+  const navigate = (value:string)=>{select(value); history.replaceState(null,"",location.pathname+(value?"?day="+value:""));};
   return <main className="jmm-screen space-y-4 max-w-3xl mx-auto p-4">
     <h1 className="text-xl font-bold">Nolio · {es?"Entrenamiento":"Training"}</h1>
     <div className="flex flex-wrap gap-3 items-center">
-      <button onClick={()=>select(addDaysKey(current,-1))} aria-label={es?"Anterior":"Previous"}>←</button>
-      <input aria-label={es?"Fecha":"Date"} type="date" value={current} onChange={e=>select(e.target.value)}/>
-      <button onClick={()=>select(addDaysKey(current,1))} aria-label={es?"Siguiente":"Next"}>→</button>
-      <button onClick={()=>select("")}>{es?"Hoy":"Today"}</button>
+      <button onClick={()=>navigate(addDaysKey(current,-1))} aria-label={es?"Anterior":"Previous"}>←</button>
+      <input aria-label={es?"Fecha":"Date"} type="date" value={current} onChange={e=>navigate(e.target.value)}/>
+      <button onClick={()=>navigate(addDaysKey(current,1))} aria-label={es?"Siguiente":"Next"}>→</button>
+      <button onClick={()=>navigate("")}>{es?"Hoy":"Today"}</button>
       <button onClick={()=>retry(a=>a+1)}>{es?"Actualizar":"Refresh"}</button>
     </div>
     {error ? <p role="alert">{es?"No se pudo verificar el plan. Revisa Nolio.":"Plan unavailable. Check your Nolio connection."}</p> :
@@ -59,9 +60,10 @@ export function NolioSchedule({user}:{user:{id:string;language?:string;timezone?
       !data.sessions.length ? <p>{es?"Sin sesiones en Nolio.":"No Nolio sessions."}</p> :
       data.sessions.map(w=><article key={w.id} className="rounded-xl border bg-white p-4 space-y-3 break-words">
         <h2 className="font-semibold text-lg">{w.name}</h2><p>{w.header}</p>
-        <div aria-hidden className="flex gap-0.5 h-12 items-end">{w.steps.map((s,i)=>
-          <span key={i} style={{flex: s.seconds || 120,height:/rest|recovery/i.test(s.phase)?"30%":/work/i.test(s.phase)?"100%":"60%",background:s.phase==="work"?"#116862":"#7696aa"}}/>)}</div>
-        <p className="whitespace-pre-line">{w.description}</p>
+        {w.actual && <p className="rounded-lg bg-teal-50 p-2">{es?"Realizado":"Completed"} · {w.actual}</p>}
+        <div aria-hidden className="flex gap-px h-12 items-end overflow-hidden">{w.steps.filter(s=>s.phase!=="note").map((s,i)=>
+          <span key={i} style={{flex: s.seconds || 120,height:/rest|recovery/i.test(s.phase)?"30%":/work/i.test(s.phase)?"100%":"60%",background:s.phase==="work" || /\d (km|m)\b/.test(s.text)?"#116862":s.text.includes("LAP")?"#d68e37":"#7696aa"}}/>)}</div>
+        <div className="whitespace-pre-line">{w.description.split(/(Antes:|Después:|Durante:|Before:|After:|During:)/g).map((part,i)=>i%2?<strong className="block mt-2" key={i}>{part}</strong>:part)}</div>
         <Movements text={w.description+" "+w.steps.map(s=>s.text).join(" ")} es={es}/>
         {w.links.map((url,i)=><a className="block underline" href={url} key={url} rel="noreferrer" target="_blank">Video {i+1}</a>)}
         <ol className="list-decimal pl-6">{w.steps.map((s,i)=><li className="py-1 border-b" key={i}>{s.text}</li>)}</ol>

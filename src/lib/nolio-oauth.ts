@@ -5,20 +5,24 @@ const base = "https://www.nolio.io";
 const scopes = ["planned:read", "planned:write", "settings:read",
   ...(process.env.ENABLE_NOLIO_RESULTS === "true" && process.env.NOLIO_WEBHOOK_SECRET ? ["real:read"] : [])];
 
+function requiredScopes(readOnly:boolean) {
+  return readOnly ? scopes.filter(s=>s!=="planned:write") : scopes;
+}
+
 function verifier(cfg: Config, state: string) {
   return createHmac("sha256", cfg.clientSecret)
     .update("jmm-nolio-pkce:" + state)
     .digest("base64url");
 }
 
-export function nolioAuthUrl(cfg: Config, state: string) {
+export function nolioAuthUrl(cfg: Config, state: string, readOnly=false) {
   const url = new URL("/api/authorize/", base);
   url.search = new URLSearchParams({
     client_id: cfg.clientId,
     redirect_uri: cfg.redirectUri,
     response_type: "code",
     state,
-    scope: scopes.join(" "),
+    scope: requiredScopes(readOnly).join(" "),
     code_challenge_method: "S256",
     code_challenge: createHash("sha256")
       .update(verifier(cfg, state))
@@ -27,7 +31,7 @@ export function nolioAuthUrl(cfg: Config, state: string) {
   return url.toString();
 }
 
-export async function nolioExchange(cfg: Config, code: string, state?: string) {
+export async function nolioExchange(cfg: Config, code: string, state?: string, readOnly=false) {
   if (!state) throw Error("Missing authorization transaction");
   const response = await fetch(base + "/api/token/", {
     method: "POST",
@@ -48,7 +52,8 @@ export async function nolioExchange(cfg: Config, code: string, state?: string) {
   if (
     typeof token.access_token !== "string" ||
     !token.access_token ||
-    !scopes.every(
+    (readOnly && String(token.scope).split(/\s+/).includes("planned:write")) ||
+    !requiredScopes(readOnly).every(
       (scope) =>
         typeof token.scope === "string" &&
         token.scope.split(/\s+/).includes(scope),

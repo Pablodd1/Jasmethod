@@ -376,7 +376,7 @@ export async function runMockCoachingSchedule(now = new Date(), dependencies: {
               return !!fresh && fresh.user.timezone===pref.timezone && fresh.updatedAt.getTime()===pref.updatedAt.getTime() &&
                 bridgeWindow(new Date(),fresh)?.day===window.day && !inQuietHours(localMinute(new Date(),fresh.timezone),fresh.quietStart,fresh.quietEnd);
             },send:m=>sendTelegramCoaching(pref.verifiedChatId!,boundedTelegramMessage(m.short))});
-          results.push({userId:pref.userId,status});
+          results.push({userId:pref.userId,status:status==="accepted"?"sent":status});
         } catch { results.push({userId:pref.userId,status:"held"}); }
       }
       continue;
