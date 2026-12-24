@@ -1,3 +1,6 @@
+import { onBridge } from "./nolio-bridge";
+import { bridgeWindow, deliverBridge } from "./nolio-digest";
+import { manualEmailOrigin } from "./manual-workout-email";
 import { telegramWorkoutActionable, telegramWorkoutAttachments } from "./telegram-workout-attachments";
 import { dailyEnvironmentSummary } from "./daily-environment";
 import { unitsOf } from "./units";
@@ -151,6 +154,7 @@ function promptMessage(resolved: NonNullable<Awaited<ReturnType<typeof effective
 }
 export async function createCoachingPrompt(actor: CoachingActor, input: { sessionId: string; purpose: Purpose; mockOutcome?: MockOutcome }, now = new Date(), dependencies: { sendTelegram?: typeof sendTelegramCoaching; resolve?: typeof effectivePrescription; clock?: () => Date; refreshIncomplete?: boolean } = {}) {
   const transport = coachingMode();
+  if (onBridge(actor.id) && input.purpose === "dailyPlan") throw new ApiError("Use the verified Nolio schedule.",409);
   if (transport !== "mock" && input.mockOutcome !== undefined) throw new ApiError("Mock outcomes cannot be supplied to the real transport");
   if (!PURPOSES.includes(input.purpose) || typeof input.sessionId !== "string" || !input.sessionId || input.sessionId.length > 120) throw new ApiError("Select a session and communication purpose");
   if (input.mockOutcome !== undefined && !["accepted", "failed", "unknown"].includes(input.mockOutcome)) throw new ApiError("Unknown mock outcome");
@@ -361,6 +365,22 @@ export async function runMockCoachingSchedule(now = new Date(), dependencies: {
     // Never use yesterday's catch-up schedule to send an old daily workout
     // before today's selected local time. Previous feedback is included later.
     if (schedule.day !== dateKey(now, pref.user.timezone)) continue;
+    if(onBridge(pref.userId)) {
+      const window=bridgeWindow(now,pref);
+      if(window && pref.dailyPlan && transport==="telegram" && telegramCoachingConfigured() &&
+          !inQuietHours(localMinute(now,pref.timezone),pref.quietStart,pref.quietEnd)) {
+        try {
+          const status=await deliverBridge({user:pref.user,window,channel:"telegram",origin:manualEmailOrigin(),recipient:"telegram",
+            allowed:async()=>{
+              const fresh=await prisma.communicationPreference.findUnique({where:{userId:pref.userId},include:{user:{select:{timezone:true}}}});
+              return !!fresh && fresh.user.timezone===pref.timezone && fresh.updatedAt.getTime()===pref.updatedAt.getTime() &&
+                bridgeWindow(new Date(),fresh)?.day===window.day && !inQuietHours(localMinute(new Date(),fresh.timezone),fresh.quietStart,fresh.quietEnd);
+            },send:m=>sendTelegramCoaching(pref.verifiedChatId!,boundedTelegramMessage(m.short))});
+          results.push({userId:pref.userId,status:status==="accepted"?"sent":status});
+        } catch { results.push({userId:pref.userId,status:"held"}); }
+      }
+      continue;
+    }
     // The independent hourly sync and reminder crons can start together.
     // A previous message is not proof of synchronization. Only connector
     // timestamps establish freshness; failures/running leases keep it unknown.

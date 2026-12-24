@@ -34,6 +34,37 @@ function fixtures(language) {
 async function main() {
   const browser = await chromium.launch({ headless: true, ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}), args: ['--no-sandbox'] });
   try {
+    for (const language of ['en','es']) {
+      const context=await browser.newContext({viewport:{width:390,height:844}});
+      const page=await context.newPage(),f=fixtures(language);
+      const day='2027-01-09';
+      let state='original';
+      await page.route('**/api/**',route=>{
+        const request=route.request(),url=new URL(request.url());
+        if(request.method()!=='GET') unexpected.push(request.method()+' '+url.pathname);
+        if(url.pathname==='/api/auth/me') return route.fulfill({json:{user:{...f.user,nolioBridge:true}}});
+        if(url.pathname==='/api/nolio/day'){
+          if(state==='offline') return route.fulfill({status:503});
+          const sessions=state==='deleted'?[]:[{id:'ptrn_42',name:'Synthetic '+state,header:'Running · 43:00 min · 3.2 km',
+            description:'Brazos y progresivos. Antes: agua. Después: recuperación.',links:[],
+            steps:[{phase:'work',seconds:0,text:'400 m · RPE 6'},{phase:'rest',seconds:90,text:'1:30 min · LAP'}]}];
+          return route.fulfill({json:{day:url.searchParams.get('day')||today,userId:f.user.id,sessions}});
+        }
+        return route.fulfill({json:{}});
+      });
+      await page.goto(base+'/today?day='+day);
+      await page.getByRole('heading',{name:'Synthetic original'}).waitFor();
+      assert.equal(await page.locator('input[type=date]').inputValue(),day);
+      assert.equal(await page.locator('article figure svg').count(),2);
+      await page.getByText('1:30 min · LAP',{exact:true}).waitFor();
+      const refresh=page.getByRole('button',{name:language==='es'?'Actualizar':'Refresh',exact:true});
+      state='revised';await refresh.click();await page.getByText('Synthetic revised',{exact:true}).waitFor();
+      state='deleted';await refresh.click();await page.getByText(/No Nolio sessions|Sin sesiones en Nolio/).waitFor();
+      state='offline';await refresh.click();await page.getByText(/Plan unavailable|No se pudo verificar el plan/).waitFor();
+      assert.equal(await page.locator('article').count(),0);
+      results.push({language,width:390,nolioSnapshot:'pass'});
+      await context.close();
+    }
     for (const language of ['en', 'es']) for (const width of [390, 412, 1173, 1600]) {
       const context = await browser.newContext({ viewport: { width, height: 900 } });
       await context.addInitScript(() => {

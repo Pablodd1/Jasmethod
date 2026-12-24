@@ -1,4 +1,5 @@
 import { workoutRevision } from "@/lib/workout-update";
+import { onBridge } from "@/lib/nolio-bridge";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { dayBounds, dateKey, localDate } from "@/lib/dates";
@@ -15,6 +16,7 @@ export async function GET(req: Request) {
   const user = await getCurrentUser();
   if (!user)
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if(onBridge(user.id)) return NextResponse.json({error:"Use the Nolio day view."},{status:409});
   const url = new URL(req.url);
   let month =
     url.searchParams.get("month") ||

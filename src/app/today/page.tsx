@@ -24,6 +24,7 @@ import { DailyRecoveryCard } from "@/components/daily-recovery-card";
 import { FitDownloadActions, fitDownloadUrl } from "@/components/daily-training/FitDownloadActions";
 import { endpointLabel } from "@/components/daily-training/training-contract";
 import { ProtectedPage } from "@/components/gate";
+import { NolioSchedule } from "@/components/nolio-schedule";
 import { useAuth } from "@/components/auth";
 import { ActualFuelingFields } from "@/components/daily-training/ActualFuelingFields";
 import { actualFuelingFromForm } from "@/lib/actual-fueling";
@@ -34,6 +35,7 @@ import { todayFeedbackTarget } from "@/lib/today-feedback-target";
 import { PreWorkoutWeightCard } from "@/components/daily-training/PreWorkoutWeightCard";
 export default function TodayPage() {
   const { user } = useAuth();
+  if (user?.nolioBridge) return <NolioSchedule user={user} key={user.id}/>;
   return <TodayPageContent key={user?.id || "signed-out"} />;
 }
 

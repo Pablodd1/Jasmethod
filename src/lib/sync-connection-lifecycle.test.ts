@@ -47,7 +47,7 @@ function fixture(provider = "strava", expired = false, lastSyncAt: Date | null =
     $transaction: async (fn: any) => fn({ $executeRaw: async () => 1, athleteProfile: { findUnique: async () => null } }),
   };
   const deps: Row = {
-    "./db": { prisma }, "./dates": dates,
+    "./nolio-bridge":{onBridge:()=>false}, "./db": { prisma }, "./dates": dates,
     "./crypto": { decryptSecret: () => "synthetic", encryptSecret: (v: string) => `encrypted:${v}` },
     "./importers": {
       stravaRefreshToken: async () => { calls.push("refresh"); hooks.refresh?.(); return { access_token: "synthetic-rotated", refresh_token: "synthetic-new-refresh", expires_in: 3600 }; },

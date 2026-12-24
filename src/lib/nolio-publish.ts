@@ -1,3 +1,4 @@
+import { onBridge } from "./nolio-bridge";
 import { createHash, createHmac } from "node:crypto";
 import { ApiError } from "./access";
 import { prisma } from "./db";
@@ -39,6 +40,7 @@ export async function publishNolioWorkout(input: {
   actorId?: string;
   expires?: number;
 }) {
+  if(onBridge(input.userId)) throw new ApiError("This Nolio calendar is read-only in JMM.",409);
   const resolved = await effectivePrescription(input.userId, input.workoutId);
   if (
     !resolved ||

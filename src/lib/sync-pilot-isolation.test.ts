@@ -95,7 +95,7 @@ function pilotFixture() {
     },
   };
   const deps: Row = {
-    "node:crypto": crypto, "./db": { prisma: db }, "./dates": dates, "next/server": { NextResponse: Response },
+    "node:crypto": crypto, "./nolio-bridge":{onBridge:()=>false}, "./db": { prisma: db }, "./dates": dates, "next/server": { NextResponse: Response },
     "./crypto": { decryptSecret: (value: string) => value, encryptSecret: (value: string) => value },
     "./importers": imports,
     "./capabilities": { requireStravaConnector: () => { throw Error("Strava disabled"); }, stravaConnectorEnabled: () => false, intervalsConnectorEnabled: () => false },

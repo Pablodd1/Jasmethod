@@ -1,3 +1,5 @@
+import { onBridge } from "./nolio-bridge";
+import { bridgeWindow, deliverBridge } from "./nolio-digest";
 import { manualEmailLanguage } from "./manual-workout-email-locale";
 import { prisma } from "./db";
 import { SessionResolutionError } from "./canonical-session";
@@ -47,12 +49,28 @@ export async function reconcileManualWorkoutEmails(now = new Date(), onlyUserId?
   // Roll out deliberately; toggling the pilot replaces routine same-day mail, not explicit revision notices.
   const eveningPilot = dependencies.eveningPreviewEnabled === true;
   await prisma.manualWorkoutEmailOutbox.updateMany({ where: { status: "sending", attemptedAt: { lt: new Date(now.getTime() - 5 * 60_000) } }, data: { status: "unknown", error: "Interrupted attempt; no automatic resend." } });
-  const preferences = await prisma.manualWorkoutEmailPreference.findMany({ where: { enabled: true, ...(onlyUserId ? { userId: onlyUserId } : {}) }, include: { user: { select: { id: true, email: true, timezone: true, language: true } } }, take: 500 });
+  const preferences = await prisma.manualWorkoutEmailPreference.findMany({ where: { enabled: true, ...(onlyUserId ? { userId: onlyUserId } : {}) }, include: { user: { select: { id: true, email: true, timezone: true, language: true, profile:{select:{weightKg:true}} } } }, take: 500 });
   let queued = 0, accepted = 0, unsupportedLanguage = 0;
   for (const pref of preferences) {
     const language = manualEmailLanguage(pref.user.language);
     if (!language) { unsupportedLanguage++; continue; }
     if (!eligibleManualEmail(pref, pref.user.email) || pref.timezone !== pref.user.timezone) continue;
+    if(onBridge(pref.userId)) {
+      const window = bridgeWindow(now,pref);
+      if(window && pref.daily) {
+        const status = await deliverBridge({user:pref.user,window,channel:"email",origin,recipient:pref.user.email,
+          allowed:async()=>{
+            const fresh=await prisma.manualWorkoutEmailPreference.findUnique({where:{userId:pref.userId},include:{user:{select:{email:true,timezone:true}}}});
+            return !!fresh && fresh.user.email===pref.user.email && fresh.user.timezone===pref.timezone &&
+              fresh.updatedAt.getTime()===pref.updatedAt.getTime() && eligibleManualEmail(fresh,fresh.user.email) &&
+              bridgeWindow(dependencies.clock(),fresh)?.day===window.day;
+          },
+          send:({subject,text,html})=>dependencies.send({to:pref.user.email,subject,text,html})
+        }).catch(()=>"held");
+        if(status==="accepted"){ queued++; accepted++; }
+      }
+      continue;
+    }
     const bounds = dayBounds(pref.timezone, now);
     const evening = eveningPilot || pref.eveningPreview;
     const eveningTarget = evening ? manualEmailEveningTarget(pref.timezone, now) : null;
@@ -60,7 +78,7 @@ export async function reconcileManualWorkoutEmails(now = new Date(), onlyUserId?
     const activePlan = await prisma.trainingPlan.findFirst({ where: { userId: pref.userId, status: "active" }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], select: { id: true } });
     const [workouts, prior, queuedRows] = await Promise.all([
       prisma.workout.findMany({ where: { AND: [currentWorkoutWhere(pref.userId, activePlan?.id ?? null), { date: { gte: bounds.start, lt: queryEnd }, planned: true }] }, select: { id: true }, take: 100 }),
-      prisma.manualWorkoutEmailOutbox.findMany({ where: { userId: pref.userId, createdAt: { gte: new Date(now.getTime() - 2 * 86400000) }, status: { in: ["accepted", "unknown", "sending"] } }, orderBy: { createdAt: "desc" }, take: 200 }),
+      prisma.manualWorkoutEmailOutbox.findMany({ where: { userId: pref.userId, createdAt: { gte: new Date(now.getTime() - 2 * 86400000) }, status: { in: ["accepted", "unknown", "sending"] }, NOT:{kind:{startsWith:"bridge-"}} }, orderBy: { createdAt: "desc" }, take: 200 }),
       prisma.manualWorkoutEmailOutbox.findMany({ where: { userId: pref.userId, status: "queued" }, orderBy: { createdAt: "asc" }, take: 200 }),
     ]);
     for (const sessionId of new Set([...workouts.map(w => w.id), ...prior.map(p => p.sessionId), ...queuedRows.map(p => p.sessionId)])) {

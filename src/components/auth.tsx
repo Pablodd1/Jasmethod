@@ -13,6 +13,7 @@ import { usePathname } from "next/navigation";
 import { publicRoute,englishReferenceRoute } from "@/lib/public-routes";
 
 interface User {
+  nolioBridge?: boolean;
   id: string;
   name: string;
   email: string;

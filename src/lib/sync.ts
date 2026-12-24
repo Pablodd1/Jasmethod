@@ -1,3 +1,4 @@
+import { onBridge } from "./nolio-bridge";
 import { deviceMetricSnapshot } from "./device-metric-snapshot";
 import { calendarUnscheduledCopy, manualWorkoutCalendarPlaceholder, manualWorkoutCalendarRevision, plannedWorkoutDeliverySteps, retireWorkoutCalendarLink } from "./manual-workout-calendar";
 import { manualEmailLanguage } from "./manual-workout-email-locale";
@@ -229,6 +230,7 @@ export async function syncUserConnectors(
             externalId: { startsWith: "google_cal:", notIn: live },
           },
         });
+        if (!onBridge(userId)) {
         const activePlan = await prisma.trainingPlan.findFirst({ where: { userId, status: "active" }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], select: { id: true } });
         const planned = await prisma.workout.findMany({
           where: { AND: [currentOrReportedWorkoutWhere(userId, activePlan?.id ?? null), { planned: true, date: { gte: start, lt: end } }] },
@@ -328,6 +330,7 @@ export async function syncUserConnectors(
               create: { userId, ...data },
               update: data,
             });
+        }
         }
       } else {
         // WHOOP wellness and workouts cover the same explicit windows. Only

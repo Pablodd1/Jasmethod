@@ -1,0 +1,115 @@
+import { nolioAuthUrl, nolioExchange } from "./nolio-oauth";
+import test from "node:test";
+import assert from "node:assert/strict";
+import { bridgeDay } from "./nolio-bridge";
+import { bridgeWindow, deliverBridge, digestContent } from "./nolio-digest";
+
+const user = {id:"fixture",timezone:"America/New_York",language:"es"};
+const day = "2027-01-09";
+function fixture() {
+  const row = {id:"ptrn_42",group:"fixture-group",athletes:["other","owner"],revision:"one",
+    name:"Series <control>",date_start:day,sport:"run",description:"Movilidad y progresivos",
+    duration:{value:2580,unit:"s"},distance:{value:3.2,unit:"km"},has_structured_workout:true,
+    workout:[{kind:"step",distance:{value:400,unit:"m"},targets:[{type:"raw",value:"4:10",unit:"/km"}]},
+      {kind:"step",duration:{value:90,unit:"s"},intensity:"rest",targets:[{type:"no_target"}],lap_advance:true}]};
+  const auth = {owner:"owner",scope:"planned:read settings:read",token:"fictional",publishing:null};
+  const state = {actualReads:0,restricted:false,rows:[row,row,{...row,id:"ptrn_88",athletes:["other"]}],detail:row,auth,more:false};
+  const api = {auth:async()=>auth,read:async(_:string,path:string)=>{
+    if(path.startsWith("real/")){
+      state.actualReads++;
+      return {has_more:false,data:[{user:"owner",date_start:state.detail.date_start,planned:row.id,source:"garmin",restriction:state.restricted,duration:{value:120,unit:"s"}}]};
+    }
+    if(path==="me/") return {id:"owner",timezone:user.timezone};
+    if(path.startsWith("settings/")) return {has_more:false,data:[{name:"Carrera",sport:"run"}]};
+    if(path.startsWith("planned/trainings/?")) return {has_more:state.more,data:state.rows.filter(r=>path.includes("date_from="+r.date_start))};
+    assert.match(path,/^planned\/trainings\/ptrn_42\//);
+    return state.detail;
+  }};
+  return {state,read:(d=day)=>bridgeDay(user,d,api),review:()=>bridgeDay(user,state.detail.date_start,api,true)};
+}
+test("read-only exchange requires read scopes without a publishing grant",async()=>{
+  const cfg={clientId:"fixture",clientSecret:"fixture",redirectUri:"https://example.invalid/callback"};
+  const grants=new URL(nolioAuthUrl(cfg,"state",true)).searchParams.get("scope")!;
+  assert.ok(!grants.includes(":write") && grants.includes("planned:read"));
+  const original=globalThis.fetch;
+  let scope="settings:read";
+  globalThis.fetch=async url=>Response.json(String(url).endsWith("/me/")?{id:"usr_fixture"}:{access_token:"fixture",scope});
+  try{
+    await assert.rejects(nolioExchange(cfg,"code","state",true),/permissions/);
+    scope=grants;
+    assert.equal((await nolioExchange(cfg,"code","state",true)).athlete.id,"usr_fixture");
+  }finally{globalThis.fetch=original;}
+});
+test("only explicit results consent and an unrestricted owner match can show completed work",async()=>{
+  const prev=process.env.ENABLE_NOLIO_RESULTS;
+  process.env.ENABLE_NOLIO_RESULTS="true";
+  try {
+    const {state,review}=fixture();
+    state.detail.date_start="2020-01-09";
+    assert.equal((await review())[0].actual,undefined);
+    assert.equal(state.actualReads,0);
+    state.auth.scope+=" real:read";
+    state.restricted=true;
+    assert.equal((await review())[0].actual,undefined);
+    state.restricted=false;
+    assert.match((await review())[0].actual!,/Garmin/);
+  } finally {if(prev===undefined)delete process.env.ENABLE_NOLIO_RESULTS;else process.env.ENABLE_NOLIO_RESULTS=prev;}
+});
+test("group scoped read, revision, reschedule and deletion never merge a generated plan",async()=>{
+  const {state,read}=fixture();
+  const rows=await read();
+  assert.equal(rows.length,1);
+  assert.doesNotMatch(JSON.stringify(rows),/other|owner/);
+  assert.match(rows[0].header,/43:00 min · 3.2 km/);
+  assert.match(rows[0].steps[1].text,/1:30 min · — · LAP/);
+  state.detail.revision="two";
+  state.detail.name="Revised";
+  assert.equal((await read())[0].name,"Revised");
+  state.detail.date_start="2027-01-10";
+  assert.deepEqual(await read(),[]);
+  assert.equal((await read("2027-01-10")).length,1);
+  state.rows=[];
+  assert.deepEqual(await read("2027-01-10"),[]);
+});
+test("fail closed on partial access, conflicting list or detail and wrong member",async()=>{
+  for(const change of ["scope","revision","conflict","member","page","step"]) {
+    const {state,read}=fixture();
+    if(change==="scope") state.auth.scope="settings:read";
+    if(change==="revision") state.detail={...state.detail,revision:"two"};
+    if(change==="conflict") state.rows.push({...state.detail,revision:"two"});
+    if(change==="member") state.detail={...state.detail,athletes:["other"]};
+    if(change==="page") state.more=true;
+    if(change==="step") state.detail.workout=[];
+    await assert.rejects(read());
+  }
+});
+test("Miami 18:00 and 04:00 opt-ins, winter and daylight time",()=>{
+  const pref={...user,minuteOfDay:240,eveningPreview:true};
+  for(const [stamp,expected] of [["2027-01-08T23:00Z",day],["2027-01-09T09:00Z",day],
+    ["2027-06-11T22:00Z","2027-06-12"],["2027-06-12T08:00Z","2027-06-12"]]){
+    const at=new Date(stamp);
+    assert.equal(bridgeWindow(at,pref)?.day,expected);
+    assert.equal(bridgeWindow(at,{...pref,minuteOfDay:300,eveningPreview:false}),null);
+    assert.equal(bridgeWindow(new Date(+at-1),pref),null);
+    assert.equal(bridgeWindow(new Date(+at+900000),pref),null);
+  }
+});
+test("synthetic calendar to email, escaped steps, doubles, ambiguous send and changed revision",async()=>{
+  const {read}=fixture();
+  const rows=await read();
+  const origin="https://example.invalid";
+  const msg=digestContent([...rows,{...rows[0],id:"second",name:"PM"}],day,origin,true);
+  assert.match(msg.html,/&lt;control&gt;/);
+  assert.match(msg.text,/400 m · 4:10 \/km/);
+  assert.match(msg.text,/PM/);
+  assert.ok(msg.text.includes(origin+"/today?day="+day));
+  let key="",calls=0;
+  const store={findUnique:async()=>key||null,create:async({data}:any)=>({id:key=data.dedupeKey}),update:async()=>({})} as any;
+  const input={user,origin,channel:"email" as const,recipient:"test@example.invalid",window:{day,slot:"evening"},
+    allowed:async()=>true, send:async()=>{calls++;throw Error("timeout");}};
+  let pass=0;
+  assert.equal(await deliverBridge(input,store,async()=>++pass===1?rows:[]),"held");
+  assert.equal(await deliverBridge(input,store,()=>read()),"unknown");
+  assert.equal(await deliverBridge(input,store,()=>read()),"duplicate");
+  assert.equal(calls,1);
+});

@@ -90,7 +90,7 @@ test("email reconciliation sends sanitized FIT through injected transport and ab
       manualWorkoutEmailDispatch: { upsert: async () => ({}), updateMany: async () => ({ count: 1 }) },
     };
     const deps: Record<string, any> = {
-      "./manual-workout-email-locale": { manualEmailLanguage: () => "en" }, "./db": { prisma },
+      "./nolio-bridge":{onBridge:()=>false}, "./nolio-digest":{}, "./manual-workout-email-locale": { manualEmailLanguage: () => "en" }, "./db": { prisma },
       "./canonical-session": { SessionResolutionError: class extends Error {} }, "./workout-update": {},
       "./dates": { dateKey, dayBounds: () => ({ key: "2026-10-11", start: new Date("2026-10-11"), end: new Date("2026-10-12") }) },
       "./effective-prescription": {}, "./fit-export": { buildPrivateSafeSessionDownload },

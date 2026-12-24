@@ -38,7 +38,7 @@ function fixture() {
   };
   const access = load("src/lib/access.ts", { "./auth": { getCurrentUser: async () => state.signedOut ? null : user("athlete-a") }, "./db": { prisma: db } });
   const route = load("src/app/api/plan/preview/route.ts", {
-    "@/lib/access": access, "@/lib/db": { prisma: db }, "@/lib/anchor-evidence": { evidencedTargetProfile },
+    "@/lib/nolio-bridge": {onBridge:()=>false}, "@/lib/access": access, "@/lib/db": { prisma: db }, "@/lib/anchor-evidence": { evidencedTargetProfile },
     "@/lib/saved-workout-preview": { savedWorkoutPreview }, "@/lib/saved-workout-preview-contract": { validSavedSessionId }, "@/lib/units": { unitsOf },
   });
   return { state, calls, route, get: (query = "?sessionId=saved-session") => route.GET(new Request(`https://app.example.invalid/api/plan/preview${query}`)) as Promise<Response> };
