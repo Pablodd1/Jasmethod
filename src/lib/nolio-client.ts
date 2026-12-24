@@ -1,3 +1,4 @@
+import { calendarPilot,calendarScope } from "./nolio-team-gate";
 import { ApiError } from "./access";
 import { prisma } from "./db";
 import { decryptSecret, encryptSecret } from "./crypto";
@@ -12,10 +13,13 @@ export async function nolioAuthorization(userId: string) {
       });
       if (!link?.tokenEnc || !link.externalRef || link.status !== "connected")
         throw new ApiError("Connect your Nolio account first.", 409);
+      const pilot=calendarPilot(userId);
+      if(pilot && (link.externalRef!==process.env.JMM_NOLIO_PREVIEW_OWNER || !calendarScope(link.scope)))
+        throw new ApiError("Check preview owner and permissions.",403);
       if (link.expiresAt && link.expiresAt.getTime() > Date.now() + 60000)
         return { token: decryptSecret(link.tokenEnc), owner: link.externalRef, scope:link.scope, publishing:link.nolioPublishing };
-      const client = process.env.NOLIO_CLIENT_ID,
-        secret = process.env.NOLIO_CLIENT_SECRET;
+      const client = pilot ? process.env.NOLIO_TEAM_CLIENT_ID : process.env.NOLIO_CLIENT_ID,
+        secret = pilot ? process.env.NOLIO_TEAM_CLIENT_SECRET : process.env.NOLIO_CLIENT_SECRET;
       if (!client || !secret || !link.refreshEnc)
         throw new ApiError("Reconnect your Nolio account.", 409);
       const response = await fetch("https://www.nolio.io/api/token/", {
@@ -37,6 +41,7 @@ export async function nolioAuthorization(userId: string) {
         );
       const next = await response.json();
       if (
+        (pilot && next.scope!==undefined && !calendarScope(next.scope)) ||
         typeof next.access_token !== "string" || !next.access_token ||
         !Number.isFinite(next.expires_in) ||
         next.expires_in <= 0

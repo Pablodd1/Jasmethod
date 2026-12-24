@@ -1,3 +1,5 @@
+import { calendarPilot, calendarProvider } from "@/lib/nolio-team-gate";
+import { connectCalendar } from "@/lib/nolio-team-calendar";
 import { ApiError } from "@/lib/access";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
@@ -25,6 +27,16 @@ export async function GET(req: Request) {
     const user = await getCurrentUser();
     if (!user) return reply({ error: "Sign in to JMM first." }, 401);
     const now = new Date();
+    if(calendarPilot(user.id)){
+      const planned = await prisma.oAuthTransaction.updateMany({
+        where:{state,userId:user.id,provider:calendarProvider,usedAt:null,expiresAt:{gt:now}},
+        data:{usedAt:now}
+      });
+      if(planned.count===1){
+        await connectCalendar(user.id,state,code);
+        return Response.redirect(new URL("/today",cfg.redirectUri),303);
+      }
+    }
     const claim = await prisma.oAuthTransaction.updateMany({
       where: { state, provider: teamProvider, userId: user.id, usedAt: null, expiresAt: { gt: now } },
       data: { usedAt: now },
