@@ -1,3 +1,5 @@
+import { calendarPilot, calendarProvider } from "@/lib/nolio-team-gate";
+import { nolioAuthUrl } from "@/lib/nolio-oauth";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { appMutationOriginAllowed } from "@/lib/request-origin";
@@ -11,9 +13,13 @@ export async function POST(req: Request) {
     return new Response(null, { status: 403 });
   const user = await getCurrentUser();
   if (!user) return new Response(null, { status: 401 });
-  const state = createOAuthState(teamProvider);
+  const calendar = (req.headers.get("content-type")??"").startsWith("application/x-www-form-urlencoded") &&
+    (await req.formData()).get("intent")==="calendar";
+  if(calendar && !calendarPilot(user.id)) return new Response(null,{status:403});
+  const provider = calendar ? calendarProvider : teamProvider;
+  const state = createOAuthState(provider);
   await prisma.oAuthTransaction.create({
-    data: { state, userId: user.id, provider: teamProvider, expiresAt: new Date(Date.now() + 600000) },
+    data: { state, userId: user.id, provider, expiresAt: new Date(Date.now() + 600000) },
   });
-  return Response.redirect(teamAuthorization(cfg, state), 303);
+  return Response.redirect(calendar ? nolioAuthUrl(cfg,state,true) : teamAuthorization(cfg, state), 303);
 }
