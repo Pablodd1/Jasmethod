@@ -80,7 +80,8 @@ function prescription(r: Row, sport: string,user:Athlete) {
 export type BridgeWorkout = ReturnType<typeof prescription> & { actual?: string };
 
 // Replace the entire day atomically on refresh. No local plan, history or provider record is mutated.
-export async function bridgeDay(user: Athlete, day: string, api = {auth:nolioAuthorization, read:nolioRequest}, includeResults=false) {
+export async function bridgeDay(user: Athlete, day: string, api = {auth:nolioAuthorization, read:nolioRequest},
+  includeResults=false, {calendarView=false} = {}) {
   requireMatch(/^\d{4}-\d\d-\d\d$/.test(day) && dateKey(localDate(day,user.timezone),user.timezone) === day);
   const {token,owner,scope} = await api.auth(user.id);
   requireMatch(owner && scope?.split(/\s+/).includes("planned:read") && scope.split(/\s+/).includes("settings:read"));
@@ -90,7 +91,11 @@ export async function bridgeDay(user: Athlete, day: string, api = {auth:nolioAut
   // A floating calendar date has no instant to convert. Keep alert clocks in JMM.
   const sameZone = me.timezone === user.timezone;
   if (!sameZone) new Intl.DateTimeFormat("en", { timeZone: me.timezone });
-  const safeDate = (r: Row) => sameZone || (r.time === null && r.moment === null);
+  // A daypart orders a floating calendar day. Never use it to infer an alert time.
+  const dayparts = ["morning", "noon", "afternoon", "evening"];
+  const safeDate = (r: Row) => sameZone || (r.time === null &&
+    (r.moment === null || (calendarView && dayparts.includes(r.moment))));
+  const order = new Map<string, number>();
   async function list() {
     const page = await read("planned/trainings/?date_from="+day+"&date_to="+day+"&limit=100&with_revision=true");
     requireMatch(page.has_more === false && Array.isArray(page.data));
@@ -114,6 +119,8 @@ export async function bridgeDay(user: Athlete, day: string, api = {auth:nolioAut
       const sport = sports.data.find((s:Row)=>s.sport === r.sport)?.name;
       requireMatch(safeDate(r) && sport && r.id === id && r.revision === rev && r.date_start === day &&
         Array.isArray(r.athletes) && r.athletes.includes(owner));
+      if (calendarView && r.time === null && dayparts.includes(r.moment))
+        order.set(id, dayparts.indexOf(r.moment));
       result.push(prescription(r,sport,user));
     }
     if(sameZone && includeResults && process.env.ENABLE_NOLIO_RESULTS==="true" && scope.split(/\s+/).includes("real:read") &&
@@ -136,5 +143,5 @@ export async function bridgeDay(user: Athlete, day: string, api = {auth:nolioAut
   }
   const current = await api.auth(user.id);
   requireMatch(current.owner === owner && current.scope === scope);
-  return result.sort((a,b)=>a.header.localeCompare(b.header));
+  return result.sort((a,b)=>(order.get(a.id) ?? -1) - (order.get(b.id) ?? -1) || a.header.localeCompare(b.header));
 }

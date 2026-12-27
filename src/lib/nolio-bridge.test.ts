@@ -22,11 +22,28 @@ function fixture(zone=user.timezone) {
     if(path==="me/") return {id:"owner",timezone:zone};
     if(path.startsWith("settings/")) return {has_more:false,data:[{name:"Carrera",sport:"run"}]};
     if(path.startsWith("planned/trainings/?")) return {has_more:state.more,data:state.rows.filter(r=>path.includes("date_from="+r.date_start))};
+    if(path.startsWith("planned/trainings/ptrn_43/")) return state.rows.find(r=>r.id==="ptrn_43")!;
     assert.match(path,/^planned\/trainings\/ptrn_42\//);
     return state.detail;
   }};
-  return {state,read:(d=day)=>bridgeDay(user,d,api),review:()=>bridgeDay(user,state.detail.date_start,api,true)};
+  return {state,read:(d=day)=>bridgeDay(user,d,api),review:()=>bridgeDay(user,state.detail.date_start,api,true),
+    calendar:()=>bridgeDay(user,day,api,true,{calendarView:true})};
 }
+test("calendar keeps both floating dayparts in order without relaxing delivery checks",async()=>{
+  const f=fixture("America/Chicago");
+  Object.assign(f.state.detail,{time:null,moment:"evening"});
+  const morning = {...f.state.detail,id:"ptrn_43",moment:"morning"};
+  f.state.rows.push(morning);
+  const cards=await f.calendar();
+  assert.deepEqual(cards.map(c=>c.id),["ptrn_43","ptrn_42"]);
+  assert.match(cards[0].header,/morning/);
+  assert.match(cards[1].header,/evening/);
+  await assert.rejects(f.read());
+  Object.assign(f.state.detail,{time:"23:30"});
+  await assert.rejects(f.calendar());
+  Object.assign(f.state.detail,{time:null,moment:"unknown"});
+  await assert.rejects(f.calendar());
+});
 test("floating dates survive a timezone mismatch, timed or ambiguous rows do not",async()=>{
   const f=fixture("America/Chicago");
   await assert.rejects(f.read());

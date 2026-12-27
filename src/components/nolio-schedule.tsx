@@ -3,17 +3,7 @@ import { useEffect, useState } from "react";
 import type { BridgeWorkout } from "@/lib/nolio-bridge";
 import { addDaysKey, dateKey } from "@/lib/dates";
 
-function Movements({text,es}:{text:string;es:boolean}) {
-  const poses = [
-    [/brazos|arm swing/i,es?"Brazos":"Arms","M5 9 16 14 27 9 M10 31 16 22 22 31"],
-    [/balanceo|leg swing/i,es?"Balanceo":"Leg swing","M5 16 16 13 27 16 M16 31 16 22 29 18"],
-    [/skipping|\bskip|rodillas altas/i,"Skip","M8 18 16 13 23 8 M16 31 16 22 25 20 25 26"],
-    [/strides|progresivos|rectas/i,es?"Progresivos":"Strides","M6 11 10 17 16 13 22 16 26 10 M3 24 10 28 16 22 24 21 29 30"]
-  ] as const;
-  return <div className="flex flex-wrap gap-4">{poses.map(([pattern,title,path])=>pattern.test(text) &&
-    <figure key={title} className="text-xs text-center"><svg aria-hidden width="40" height="40" viewBox="0 0 32 34" className="mx-auto" stroke="#116862" strokeWidth="2.4" strokeLinecap="round" fill="none">
-      <circle cx="16" cy="6" r="3"/><path d={"M16 10V22 "+path}/></svg>{title}</figure>)}</div>;
-}
+import { Movements } from "./nolio-movements";
 
 export function NolioSchedule({user}:{user:{id:string;language?:string;timezone?:string}}) {
   const es = user.language?.startsWith("es") ?? false;
