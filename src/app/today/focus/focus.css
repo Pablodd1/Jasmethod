@@ -37,6 +37,8 @@
   color: #007866;
 }
 .focus-app header a {
+  padding: 0;
+  white-space: nowrap;
   display: grid;
   place-items: center;
   background: #112b4a;

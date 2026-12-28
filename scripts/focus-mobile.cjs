@@ -24,7 +24,7 @@ async function run(record) {
         onboarded: true,
         language: es ? "es" : "en",
         timezone: "UTC",
-        name: "Test Athlete",
+        name: "Alex M.",
         nolioBridge: bridge,
       };
       const day = new Date().toISOString().slice(0, 10);
@@ -85,6 +85,7 @@ async function run(record) {
         await art.decode();
       });
       const btn = (name) => page.getByRole("button", { name, exact: true });
+      assert(await page.locator("header a").evaluate((a) => a.scrollHeight <= a.clientHeight), "profile initials overflow");
       const fit = async () =>
         assert(
           await page.evaluate(
