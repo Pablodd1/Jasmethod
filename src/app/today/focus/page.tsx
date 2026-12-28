@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState, useRef } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/auth";
 import { ProtectedPage } from "@/components/gate";
 import { dateKey, addDaysKey } from "@/lib/dates";
@@ -16,9 +17,13 @@ import "./focus.css";
 
 export default function Focus() {
   const { user } = useAuth();
+  const router = useRouter();
+  useEffect(() => {
+    if (user && !user.onboarded) router.replace("/onboard");
+  }, [user, router]);
   return (
     <ProtectedPage immersive>
-      {user && (
+      {user?.onboarded && (
         <Home
           key={[user.id, user.nolioBridge, user.timezone, user.language].join(
             ":",

@@ -4,6 +4,8 @@ export default function manifest(): MetadataRoute.Manifest {
     name: "JasMiamiMethod",
     short_name: "Jasmethod",
     description: "Daily training and coaching",
+    id: "/today",
+    scope: "/",
     start_url: "/today/focus",
     display: "standalone",
     background_color: "#f8fafc",
