@@ -9,7 +9,7 @@ import { firstPlanEntryReceipt } from "@/lib/first-plan-entry";
 export function FirstPlanBootstrap({children}:{children:React.ReactNode}){
   const {user,language}=useAuth();
   const pathname=usePathname();
-  const eligible=["/today","/calendar","/training","/coach"].includes(pathname)&&!!user?.onboarded&&PLANNABLE_GOALS.includes(planningGoal(user.profile?.goal)||"");
+  const eligible=!user?.nolioBridge&&["/today","/today/focus","/calendar","/training","/coach"].includes(pathname)&&!!user?.onboarded&&PLANNABLE_GOALS.includes(planningGoal(user.profile?.goal)||"");
   const key=eligible?`${user!.id}:${user!.profile.goal}`:"";
   const [settled,setSettled]=useState("");
   const [failed,setFailed]=useState("");

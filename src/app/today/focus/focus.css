@@ -1,0 +1,255 @@
+.focus-app {
+  min-height: 100dvh;
+  background: #f4f6fa;
+  color: #102543;
+  font:
+    16px/1.45 system-ui,
+    sans-serif;
+  overflow-wrap: anywhere;
+}
+.focus-app header {
+  background: white;
+  border-bottom: 1px solid #e2e7ef;
+}
+.focus-app header > div,
+.focus-app main {
+  max-width: 1060px;
+  margin: auto;
+  padding: 0 28px;
+}
+.focus-app header > div,
+.focus-app nav,
+.focus-app .fx-row,
+.focus-app footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+.focus-app header > div {
+  height: 76px;
+}
+.focus-app header strong {
+  font: italic 1000 31px Arial;
+  letter-spacing: -3px;
+}
+.focus-app header strong span {
+  color: #007866;
+}
+.focus-app header a {
+  display: grid;
+  place-items: center;
+  background: #112b4a;
+  color: white;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  font-size: 14px;
+}
+.focus-app button,
+.focus-app summary,
+.focus-app a {
+  cursor: pointer;
+  font-weight: 600;
+  border-radius: 13px;
+  padding: 12px;
+  color: #006650;
+  min-height: 44px;
+  display: inline-block;
+}
+.focus-app summary {
+  display: list-item;
+}
+.focus-app button:hover,
+.focus-app button[aria-current],
+.focus-app button[aria-pressed="true"] {
+  background: #e0f4ee;
+  color: #006650;
+}
+.focus-app main {
+  padding-top: 30px;
+  padding-bottom: 112px;
+}
+.focus-app h1 {
+  font-size: clamp(30px, 4vw, 42px);
+  letter-spacing: -1.6px;
+  font-weight: 700;
+}
+.focus-app h2 {
+  font-size: clamp(26px, 4vw, 40px);
+  font-weight: 700;
+  letter-spacing: -1px;
+  line-height: 1.15;
+  margin: 12px 0;
+}
+.focus-app h3 {
+  font-size: 20px;
+  font-weight: 700;
+}
+.focus-app .fx-row {
+  font-size: 14px;
+  padding: 6px 0;
+}
+.focus-app .fx-row span {
+  min-width: 0;
+  max-width: 68%;
+}
+.focus-app .fx-hero {
+  background: #0c2847 url(/focus-coast.svg) right center/69% 100% no-repeat;
+  color: white;
+  border-radius: 24px;
+  overflow: hidden;
+}
+.focus-app .fx-hero > div {
+  padding: 36px 4%;
+  background: linear-gradient(90deg, #0c2847 44%, transparent 72%);
+}
+.focus-app .fx-hero :is(h2, p, b) {
+  display: block;
+  max-width: 53%;
+}
+.focus-app .fx-hero b {
+  color: #8bf4ce;
+  letter-spacing: 1.5px;
+  font-size: 14px;
+  text-transform: uppercase;
+}
+.focus-app .fx-action,
+.focus-app .fx-action:hover {
+  background: #84f1c8;
+  color: #052d39;
+  padding: 14px 24px;
+  margin-top: 24px;
+}
+.focus-app .fx-panel,
+.focus-app dialog {
+  background: white;
+  border: 1px solid #e1e7ee;
+  border-radius: 22px;
+  padding: 24px 28px;
+  margin-top: 20px;
+  color: #102543;
+}
+.focus-app dialog {
+  width: min(460px, 94vw);
+  margin: auto;
+}
+.focus-app dialog::backdrop {
+  background: #031a34a6;
+}
+.focus-app .fx-hero dialog p {
+  max-width: 100%;
+}
+.focus-app dialog strong,
+.focus-app output {
+  display: block;
+  font-size: clamp(36px, 6vw, 54px);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.focus-app .fx-panel > a {
+  display: block;
+  width: fit-content;
+}
+.focus-app .fx-panel p,
+.focus-app label,
+.focus-app dialog p {
+  margin: 14px 0;
+  display: block;
+}
+.focus-app ol {
+  list-style: decimal;
+  padding-left: 28px;
+}
+.focus-app li {
+  padding: 10px 0;
+  border-bottom: 1px solid #e4eaf0;
+}
+.focus-app input,
+.focus-app select {
+  width: 100%;
+  padding: 10px;
+  min-height: 44px;
+}
+.focus-app footer {
+  margin: 16px 0;
+  flex-wrap: wrap;
+  font-size: 14px;
+  gap: 0;
+}
+.focus-app .fx-bars {
+  display: flex;
+  align-items: end;
+  height: 76px;
+  gap: 2px;
+  overflow: hidden;
+}
+.focus-app .fx-bars span {
+  background: #bbd7ee;
+  height: 38%;
+  border-radius: 5px;
+}
+.focus-app .fx-bars span[data-kind="work"] {
+  background: #008773;
+  height: 95%;
+}
+.focus-app .fx-bars span[data-kind="easy"] {
+  background: #84cbbd;
+  height: 48%;
+}
+@media (max-width: 690px) {
+  .focus-app header > div {
+    height: 62px;
+  }
+  .focus-app header > div,
+  .focus-app main {
+    padding-inline: 16px;
+  }
+  .focus-app main {
+    padding-top: 18px;
+  }
+  .focus-app nav {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    z-index: 30;
+    background: white;
+    box-shadow: 0 -2px 15px #182c5012;
+    gap: 1px;
+    padding: 8px 4px max(10px, env(safe-area-inset-bottom));
+  }
+  .focus-app nav button {
+    flex: 1;
+    font-size: 14px;
+    padding: 12px 4px;
+  }
+  .focus-app .fx-hero {
+    background-size: 100% 174px;
+    background-position: center bottom;
+  }
+  .focus-app .fx-hero > div {
+    padding: 24px 22px 148px;
+    background: linear-gradient(
+      #0c2847 calc(100% - 174px),
+      transparent calc(100% - 105px)
+    );
+  }
+  .focus-app .fx-hero :is(h2, p, b) {
+    max-width: 100%;
+  }
+  .focus-app .fx-panel {
+    padding: 16px;
+    margin-top: 14px;
+  }
+  .focus-app .fx-row {
+    flex-wrap: wrap;
+    gap: 2px;
+  }
+  .focus-app h3 {
+    font-size: 18px;
+  }
+  .focus-app .fx-bars {
+    height: 56px;
+  }
+}

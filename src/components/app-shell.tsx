@@ -33,7 +33,7 @@ import { useAuth } from "./auth";
 import { LANGS, t, type Lang } from "@/lib/i18n";
 
 const NAV = [
-  { href: "/today", key: "nav.today", icon: Play },
+  { href: "/today/focus", key: "nav.today", icon: Play },
   { href: "/training", key: "nav.training", icon: Dumbbell, en: "Training plan", es: "Plan de entrenamiento" },
   { href: "/coach", key: "nav.coach", icon: Sparkles },
   { href: "/settings", key: "nav.settings", icon: Settings, en: "Profile", es: "Perfil" },
@@ -87,6 +87,7 @@ function ToolLinks({ pathname, lang, canManage, onNavigate }: { pathname: string
         </Link>;
       })}
     </details>)}
+    {canManage && <Link href="/races/scenarios" onClick={onNavigate} className="flex items-center gap-3 px-3 py-3 text-sm font-medium rounded-xl text-ocean-100 hover:bg-ocean-900"><Gauge className="w-4 h-4" aria-hidden="true" />{lang==="es"?"Herramientas de carrera":"Race planning tools"}</Link>}
     {canManage && <Link href="/admin" onClick={onNavigate} aria-current={pathname.startsWith("/admin") ? "page" : undefined}
       className={`flex items-center gap-3 px-3 py-3 mt-2 text-sm font-medium rounded-xl ${pathname.startsWith("/admin") ? "bg-ocean-600 text-white" : "text-ocean-200 hover:bg-ocean-900"}`}>
       <Shield className="w-4 h-4" aria-hidden="true" />{t(lang, "nav.admin")}
