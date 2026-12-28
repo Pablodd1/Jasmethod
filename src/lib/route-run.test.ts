@@ -149,3 +149,14 @@ test("actual handler limits review to same-origin coaches and gates exports on u
   assert.equal(res.headers.get("cache-control"), "private, no-store");
   assert.ok((await res.json()).fit);
 });
+
+test("missing conditions are explained before approval and zero wind stays measured as zero", () => {
+  const unknown = planRun({ ...input, wind: null, from: null }).preview;
+  assert.ok(unknown.rows.every((r) => r.grade === null && r.head === null));
+  const calm = planRun({ ...input, wind: 0 }).preview;
+  assert.ok(calm.rows.every((r) => r.head === "0.0"));
+  const ui = readFileSync("src/components/route-run.tsx", "utf8");
+  const preview = ui.slice(0, ui.indexOf('name="review"'));
+  assert.match(preview, /r.grade \?\? "— Elevation missing for this step"/);
+  assert.match(preview, /r.head \?\? "— Wind speed not supplied"/);
+});

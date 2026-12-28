@@ -168,8 +168,8 @@ export function RouteRun() {
                         <td>
                           {r.lat.toFixed(5)}, {r.lon.toFixed(5)}
                         </td>
-                        <td>{r.grade ?? "—"}</td>
-                        <td>{r.head ?? "—"}</td>
+                        <td>{r.grade ?? "— Elevation missing for this step"}</td>
+                        <td>{r.head ?? "— Wind speed not supplied"}</td>
                       </tr>
                     ))}
                   </tbody>
