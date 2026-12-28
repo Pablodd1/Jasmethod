@@ -28,6 +28,10 @@ export function RaceLiveProgress({
   const [on, enable] = useState(false);
   const [reading, display] = useState("");
   const say = (en: string, sp: string) => (es ? sp : en);
+  const preferences = React.useRef({ es, imperial });
+  useEffect(() => {
+    preferences.current = { es, imperial };
+  }, [es, imperial]);
   useEffect(() => {
     if (!on) return;
     let active = true,
@@ -35,6 +39,7 @@ export function RaceLiveProgress({
       total = 0;
     let start = Date.now();
     const stop = () => {
+      const { es } = preferences.current;
       if (active) {
         display(
           es
@@ -50,6 +55,7 @@ export function RaceLiveProgress({
     }
     const watch = navigator.geolocation.watchPosition(
       ({ coords, timestamp }) => {
+        const { es, imperial } = preferences.current;
         if (!active || timestamp < start) return;
         if (!(coords.accuracy > 0 && coords.accuracy <= 20)) {
           display(es ? "GPS impreciso" : "Poor GPS accuracy");
@@ -114,7 +120,7 @@ export function RaceLiveProgress({
       navigator.geolocation.clearWatch(watch);
       document.removeEventListener("visibilitychange", hide);
     };
-  }, [on, es, imperial, plan, sport]);
+  }, [on, plan, sport]);
   return (
     <div className="space-y-2">
       <p>

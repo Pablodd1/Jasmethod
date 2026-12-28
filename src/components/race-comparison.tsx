@@ -1,4 +1,6 @@
 "use client";
+import { RaceDialog } from "./race-dialog";
+import { intake, humidDensity } from "../lib/race-dialog";
 import React, { useState } from "react";
 import { RaceLiveProgress } from "./race-live-progress";
 import {
@@ -67,7 +69,17 @@ export function RaceComparison({
       : clock((s === "swim" ? 100 : imperial ? 1609.344 : 1000) / speed) +
         (s === "swim" ? "/100 m" : imperial ? "/mi" : "/km");
   function update(k: string, value: string) {
-    set({ ...v, [k]: value });
+    patch({
+      [k]: value,
+      ...(k === "front" || k === "rear"
+        ? { crr: "" }
+        : k === "shoes"
+          ? { pace: "", pairs: "", watts: "" }
+          : {}),
+    });
+  }
+  function patch(changes: Record<string, string>) {
+    set({ ...v, ...changes });
     show(null);
     report("");
   }
@@ -90,13 +102,35 @@ export function RaceComparison({
     report("");
     try {
       const n = (k: string) => (v[k]?.trim() ? Number(v[k]) : undefined);
+      for (const key of ["front", "rear", "experience"])
+        if (
+          n(key) !== undefined &&
+          (!Number.isFinite(n(key)) ||
+            n(key)! < 0 ||
+            (key === "experience" ? !Number.isInteger(n(key)) : n(key) === 0))
+        )
+          throw Error(key);
       const options: ComparisonOptions = {
         t1: n("t1"),
         bikeW: n("power"),
         cda: n("cda"),
+        crr: n("crr"),
+        runPace: n("pace"),
         brickPct: n("brick"),
         wbgt: n("heat"),
       };
+      if ([n("temp"), n("rh"), n("pressure")].some((x) => x !== undefined))
+        options.density = humidDensity(n("temp")!, n("rh")!, n("pressure")!);
+      if (
+        n("pace") !== undefined &&
+        (v.pairs?.trim() || n("watts") !== undefined)
+      )
+        throw Error(
+          say(
+            "Choose either tested pace or power pairs.",
+            "Elige ritmo o pares de potencia.",
+          ),
+        );
       if (n("along") !== undefined || n("cross") !== undefined)
         options.current = {
           along: n("along") ?? NaN,
@@ -133,6 +167,7 @@ export function RaceComparison({
         );
       }
       const current = compareCourse(result, options);
+      intake(current, v, null);
       const alternatives =
         v.strategies?.trim().split(/\r?\n/).filter(Boolean) ?? [];
       if (alternatives.length > 5)
@@ -210,6 +245,69 @@ export function RaceComparison({
           {say(
             "Experimental comparison only. Save keeps the original scenario. Blank fields leave the original plan unchanged. Times in minutes:seconds.",
             "Comparación experimental. Guardar conserva el escenario original. Campos vacíos mantienen el plan. Tiempos en minutos:segundos.",
+          )}
+        </p>
+        <RaceDialog
+          sports={input.legs.map((l) => l.sport)}
+          es={es}
+          apply={patch}
+          compare={compute}
+          delta={plan?.delta}
+        />
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {field(
+            "experience",
+            say("Similar races completed", "Carreras similares completadas"),
+          )}
+          {has("bike") && (
+            <>
+              {field("front", say("Front PSI • note", "PSI delantero • nota"))}
+              {field("rear", say("Rear PSI • note", "PSI trasero • nota"))}
+              {field(
+                "crr",
+                say(
+                  "Measured rolling coefficient (Crr)",
+                  "Coeficiente medido (Crr)",
+                ),
+              )}
+              {field(
+                "bikeFuel",
+                say("Bike carbs g/h", "Carbohidratos bici g/h"),
+              )}
+              {field("temp", say("Air temperature °C", "Temperatura °C"))}
+              {field("rh", say("Relative humidity %", "Humedad relativa %"))}
+              {field(
+                "pressure",
+                say("Surface pressure hPa", "Presión en superficie hPa"),
+              )}
+            </>
+          )}
+          {has("run") && (
+            <>
+              <label>
+                {say("Shoes • note", "Calzado • nota")}
+                <input
+                  className={control}
+                  value={v.shoes ?? ""}
+                  maxLength={60}
+                  onChange={(e) => update("shoes", e.target.value)}
+                />
+              </label>
+              {field(
+                "pace",
+                say("Tested flat pace s/km", "Ritmo medido en llano s/km"),
+              )}
+              {field(
+                "runFuel",
+                say("Run carbs g/h", "Carbohidratos carrera g/h"),
+              )}
+            </>
+          )}
+        </div>
+        <p>
+          {say(
+            "Notes and experience do not change time. Use measured values for this setup. Temperature, humidity and surface pressure together replace bike air density for the whole ride. Heat uses the separate WBGT field.",
+            "Notas y experiencia no cambian el tiempo. Usa valores medidos. Temperatura, humedad y presión juntas sustituyen la densidad del aire durante toda la bici. El calor usa el campo WBGT.",
           )}
         </p>
         {(has("bike") || has("run")) && (
@@ -356,6 +454,38 @@ export function RaceComparison({
               {clock(plan.delta)}{" "}
               {has("bike") && " · " + Math.round(plan.workKj) + " kJ"}
             </p>
+            {intake(
+              plan,
+              v,
+              result.carbohydrateGrams === null
+                ? null
+                : input.practicedCarbsGph,
+            ).map((f) => (
+              <p key={f.sport}>
+                {name(f.sport)} ·{" "}
+                {f.rate === null
+                  ? say("Intake unknown", "Ingesta desconocida")
+                  : f.rate +
+                    " g/h · " +
+                    f.grams?.toFixed(1) +
+                    " g · " +
+                    f.kcal?.toFixed(0) +
+                    " kcal"}{" "}
+                {f.above &&
+                  say(
+                    "Above the practiced reference",
+                    "Supera la referencia practicada",
+                  )}
+              </p>
+            ))}
+            {(has("run") || has("bike")) && (
+              <p>
+                {say(
+                  "Carbohydrate intake only. Bike kJ show mechanical work. No calorie deficit or time penalty inferred.",
+                  "Solo ingesta de carbohidratos. Los kJ indican trabajo mecánico. Sin inferir déficit ni penalización.",
+                )}
+              </p>
+            )}
             {ranking.length > 0 && (
               <div>
                 <h4>

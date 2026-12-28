@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 const RaceComparison = dynamic(() => import("./race-comparison").then(m => m.RaceComparison));
+const RaceEvidence = dynamic(() => import("./race-dialog").then(m => m.RaceEvidence));
 const RaceTrainingReplay = dynamic(() => import("./race-training-replay").then(m => m.RaceTrainingReplay));
 import Link from "next/link";
 import { TrainingWorkflowNav } from "@/components/training-workflow-nav";
@@ -113,6 +114,7 @@ export function RaceScenarioWorkspace() {
     <header className="space-y-2">
       <h1 className="font-display text-2xl font-bold">{say("Venue, course & forecast", "Lugar, recorrido y pronóstico")}</h1>
       <RaceTrainingReplay key={userId} es={es} />
+      <RaceEvidence key={"evidence-"+userId} es={es} />
       <p className="text-sm text-slate-600">{say("Find the event, confirm its venue, then review the conditions. Save a scenario only after checking its assumptions.", "Busca la carrera, confirma el lugar y revisa las condiciones. Guarda un escenario tras revisar sus supuestos.")}</p>
       <p className="text-sm font-semibold text-amber-900">{say("Scenario estimates · unvalidated pilot", "Estimaciones de escenarios · piloto no validado")}</p>
     </header>

@@ -63,6 +63,8 @@ export interface ComparisonOptions {
   current?: { along: number; cross: number };
   bikeW?: number;
   cda?: number;
+  crr?: number;
+  density?: number;
   wbgt?: number;
   brickPct?: number;
   desiredMps?: number;
@@ -183,6 +185,13 @@ export function compareCourse(
           if (!leg.bike || leg.timeMultiplier !== 1) throw Error("Bike setup");
           const bike = {
             ...leg.bike,
+            crr: bounded(opt.crr ?? leg.bike.crr, 0.0001, 0.1, "Crr"),
+            airDensityKgM3: bounded(
+              opt.density ?? leg.bike.airDensityKgM3,
+              0.3,
+              1.6,
+              "Air density",
+            ),
             cdaM2: bounded(opt.cda ?? leg.bike.cdaM2, 0.05, 2, "CdA"),
           };
           const target =
@@ -372,6 +381,7 @@ export function replayTraining(
     const older = data
       .filter((y) => y.date < x.date)
       .sort((a, b) => b.date.localeCompare(a.date));
+    const exact = older.find((y) => y.watts === x.watts);
     const lower = older
       .filter((y) => y.watts < x.watts)
       .sort((a, b) => b.watts - a.watts)[0];
@@ -379,8 +389,9 @@ export function replayTraining(
       .filter((y) => y.watts > x.watts)
       .sort((a, b) => a.watts - b.watts)[0];
     const delta = (pace: number) => (pace * x.meters) / 1000 - x.seconds;
-    const linear =
-      lower && upper && lower.secKm > upper.secKm
+    const linear = exact
+      ? delta(exact.secKm)
+      : lower && upper && lower.secKm > upper.secKm
         ? delta(paceAtPower([lower, upper], x.watts))
         : null;
     const median =

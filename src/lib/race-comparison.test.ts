@@ -275,3 +275,89 @@ test("earlier days only, matched replay and invalid dates", () => {
   );
   assert.throws(() => replayTraining([{ ...inputs[0], date: "2026-02-30" }]));
 });
+
+import { dialogEdit, fuelHistory, humidDensity, intake } from "./race-dialog";
+test("intake follows leg time, keeps missing separate from zero and omits transitions", () => {
+  const p = compareCourse(race(), { t1: 20 });
+  const fuel = intake(p, { bikeFuel: "90", runFuel: "0" }, 60);
+  assert.equal(fuel.length, 2);
+  assert.equal(fuel[0].above, true);
+  assert.equal(fuel[1].grams, 0);
+  assert.equal(
+    fuel[0].kcal,
+    ((p.rows.find((r) => r.sport === "bike")!.seconds * 90) / 3600) * 4,
+  );
+  assert.equal(intake(p, {}, null)[0].grams, null);
+  assert.throws(() => intake(p, { runFuel: "-1" }, null));
+  const record = {
+    date: new Date(now),
+    actualSport: "run",
+    actualDurationMin: 120,
+    actualDetails: JSON.stringify({
+      schemaVersion: 1,
+      fueling: { schemaVersion: 1, carbsG: 80, giSymptoms: "mild" },
+    }),
+  };
+  assert.deepEqual(
+    fuelHistory([
+      record,
+      { ...record, actualSport: null },
+      { ...record, actualDurationMin: null },
+    ]),
+    [
+      {
+        date: at.slice(0, 10),
+        sport: "run",
+        rate: 40,
+        minutes: 120,
+        gi: "mild",
+      },
+    ],
+  );
+});
+test("local edits reject unsupported units, conflicting edits and unrelated legs", () => {
+  const sports: ScenarioSport[] = ["swim", "bike", "run"];
+  assert.deepEqual(dialogEdit("What if I ride at 235 watts?", sports).patch, {
+    power: "235",
+  });
+  assert.deepEqual(dialogEdit("Tires 70/75 psi", sports).patch, {
+    front: "70",
+    rear: "75",
+    crr: "",
+  });
+  assert.deepEqual(dialogEdit("Zapatillas A", sports, true).patch, {
+    shoes: "A",
+    pairs: "",
+    watts: "",
+    pace: "",
+  });
+  assert.equal(dialogEdit("Run 50 g/h", sports).patch.runFuel, "50");
+  assert.throws(() => dialogEdit("Bike 200 W and run 90 g/h", sports));
+  assert.throws(() => dialogEdit("Bike 235 W", ["run"]));
+  assert.throws(() => dialogEdit("Bike 235 km/h", sports));
+});
+test("humidity changes density only with complete pressure and temperature; measured Crr affects the bike", () => {
+  assert.ok(Math.abs(humidDensity(15, 0, 1013.25) - 1.225) < 0.001);
+  assert.ok(humidDensity(25, 90, 1010) < humidDensity(25, 10, 1010));
+  assert.throws(() => humidDensity(25, 75, NaN));
+  assert.throws(() => humidDensity(25, 110, 1013));
+  assert.ok(
+    compareCourse(race(), { t1: 30, crr: 0.008 }).seconds >
+      compareCourse(race(), { t1: 30, crr: 0.003 }).seconds,
+  );
+});
+
+test("replay prioritizes the most recent exact match on an earlier day", () => {
+  const rows = [320, 317, 319, 310].map((seconds, i) => ({
+    watts: 250,
+    meters: 1000,
+    seconds,
+    date: "2026-10-0" + (i + 1),
+  }));
+  const r = replayTraining(rows);
+  assert.deepEqual(
+    r.rows.map((x) => x.linear),
+    [null, 3, -2, 9],
+  );
+  assert.equal(r.paired, 1);
+});
