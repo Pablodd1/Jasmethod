@@ -1,5 +1,7 @@
 # Reliability and coaching update
 
+See [Race scenarios and route-aware running](docs/race-route-developer-review.md) for the release map, review checklist and Garmin limitations.
+
 ## Live coach and training repair — 14 October 2026
 
 See [the developer handoff](docs/live-coach-training-repair-2026-10-14.md) for the reproduced loading/referral/layout issues, changed files and behavior, verification commands, safety boundaries, and safe coordination with concurrent Codex work. This is review-branch evidence; release and authenticated live verification must be checked separately.
