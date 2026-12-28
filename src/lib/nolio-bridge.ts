@@ -68,7 +68,7 @@ function prescription(r: Row, sport: string,user:Athlete) {
     if(!s.duration && !s.distance) return {phase:"note",seconds:0,text:String(s.comment)};
     const duration = [measure(s.duration),measure(s.distance)].filter(Boolean).join(" + ");
     const targets = (s.targets ?? []).map(target).join(" / ");
-    return { phase: String(s.intensity ?? ""), seconds: s.duration?.unit === "s" ? Number(s.duration.value) : 0,
+    return { phase: String(s.intensity ?? ""), timed: !s.lap_advance && !s.distance && s.duration?.unit === "s", seconds: s.duration?.unit === "s" ? Number(s.duration.value) : 0,
       text: [s.intensity, duration, targets, s.lap_advance && "LAP", s.comment].filter(Boolean).join(" · ") };
   });
   const links = Array.from(new Set(Array.from(String(r.description_html ?? "").matchAll(/src=["'](https:\/\/(?:www\.youtube(?:-nocookie)?\.com|player\.vimeo\.com)\/[^"'<>\s]+)["']/gi),m=>m[1])));

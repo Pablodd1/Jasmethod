@@ -172,7 +172,7 @@ export async function finishSignIn(req: Request, provider: SignInProvider) {
     }, { isolationLevel: "ReadCommitted" });
     if (identity.email === user.email) await syncAdminRole(user);
     const session = await createSession(user.id);
-    const response = NextResponse.redirect(`${base}${user.onboarded ? "/today" : "/onboard"}`, 303);
+    const response = NextResponse.redirect(`${base}${user.onboarded ? "/today/focus" : "/onboard"}`, 303);
     response.cookies.set(cookieName(provider), "", { ...cookieOptions(provider, base), maxAge: 0 });
     response.headers.set("Cache-Control", "no-store");
     return sessionCookieOnResponse(session, new Request(`${base}/`), response);

@@ -129,14 +129,14 @@ test("full pilot blocks only new OAuth enrollment and preserves existing sign-in
   const returning = await fixture(); returning.state.totalUsers = 50;
   returning.state.account = { userId: "existing", user: { id: "existing", email: "old@example.invalid", onboarded: true } };
   const again = await returning.start();
-  assert.equal((await returning.finish(again.state)).headers.get("location"), `${returning.env.APP_URL}/today`);
+  assert.equal((await returning.finish(again.state)).headers.get("location"), `${returning.env.APP_URL}/today/focus`);
   assert.deepEqual(returning.state.sessions, ["existing"]);
   assert.equal(returning.state.creates.length, 0);
 
   const linking = await fixture(); linking.state.totalUsers = 50;
   linking.state.currentUser = linking.state.owner = { id: "owner", email: "owner@example.invalid", onboarded: true };
   const link = await linking.start("google", true);
-  assert.equal((await linking.finish(link.state)).headers.get("location"), `${linking.env.APP_URL}/today`);
+  assert.equal((await linking.finish(link.state)).headers.get("location"), `${linking.env.APP_URL}/today/focus`);
   assert.equal(linking.state.mappings.length, 1);
   assert.equal(linking.state.creates.length, 0);
 });
@@ -149,7 +149,7 @@ test("invalid capacity blocks new OAuth enrollment without disabling returning s
   const returning = await fixture({ PILOT_USER_LIMIT: "unlimited" });
   returning.state.account = { userId: "existing", user: { id: "existing", email: "old@example.invalid", onboarded: true } };
   const again = await returning.start();
-  assert.equal((await returning.finish(again.state)).headers.get("location"), `${returning.env.APP_URL}/today`);
+  assert.equal((await returning.finish(again.state)).headers.get("location"), `${returning.env.APP_URL}/today/focus`);
   assert.deepEqual(returning.state.sessions, ["existing"]);
 });
 
@@ -196,7 +196,7 @@ test("social verified new identity creates athlete and linked subject without ac
 
 test("social existing subject signs into original user even without a newly returned email", async () => {
   const f = await fixture(); f.state.account = { userId: "existing-user", user: { id: "existing-user", email: "old@example.invalid", onboarded: true } }; f.state.claims = { email: undefined, email_verified: undefined };
-  const started = await f.start(); assert.equal((await f.finish(started.state)).headers.get("location"), `${f.env.APP_URL}/today`);
+  const started = await f.start(); assert.equal((await f.finish(started.state)).headers.get("location"), `${f.env.APP_URL}/today/focus`);
   assert.deepEqual(f.state.sessions, ["existing-user"]); assert.equal(f.state.creates.length, 0); assert.equal(f.state.admins.length, 0);
 });
 
@@ -229,7 +229,7 @@ test("one athlete links all three providers and each later signs into the same a
     f.state.claims = { email: provider === "apple" ? "relay@privaterelay.appleid.com" : "athlete@example.invalid" };
     const started = await f.start(provider, true);
     const response = await f.finish(started.state, provider, provider === "apple" ? "POST" : "GET");
-    assert.equal(response.headers.get("location"), `${f.env.APP_URL}/today`);
+    assert.equal(response.headers.get("location"), `${f.env.APP_URL}/today/focus`);
   }
   assert.equal(f.state.mappings.length, 3);
   assert.equal(new Set(f.state.mappings.map((row: any) => row.issuer)).size, 3);
@@ -241,7 +241,7 @@ test("one athlete links all three providers and each later signs into the same a
   for (const provider of ["google", "apple", "chatgpt"]) {
     const started = await f.start(provider);
     const response = await f.finish(started.state, provider, provider === "apple" ? "POST" : "GET");
-    assert.equal(response.headers.get("location"), `${f.env.APP_URL}/today`);
+    assert.equal(response.headers.get("location"), `${f.env.APP_URL}/today/focus`);
   }
   assert.equal(f.state.creates.length, 0, "must not duplicate the athlete");
   assert.equal(f.state.mappings.length, 3, "returning login must reuse the identity mapping");

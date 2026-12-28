@@ -214,6 +214,7 @@ export async function GET(req: Request) {
       safetyStatus: recovery.safetyStatus,
     }, inputContext.executionFeedback);
     return Response.json({
+      userId: user.id,
       inputContext,
       executionEvaluation,
       weekReview,
