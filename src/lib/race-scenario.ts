@@ -175,6 +175,18 @@ export function cyclingCrankPower(speed: number, segment: ScenarioSegment, bike:
   return (bike.totalMassKg*9.80665*Math.sin(angle)+bike.crr*bike.totalMassKg*9.80665*Math.cos(angle)+0.5*bike.airDensityKgM3*bike.cdaM2*air*Math.abs(air))*speed/bike.drivetrainEfficiency;
 }
 
+/** Positive-power branch of the existing steady-state crank model, in m/s. */
+export function cyclingSpeed(target:number, segment:ScenarioSegment, bike:NonNullable<ScenarioLeg["bike"]>):number|null {
+  let lo=0,hi=40;
+  if(!Number.isFinite(target)||target<=0||cyclingCrankPower(hi,segment,bike)<target)return null;
+  for(let i=0;i<80;i++){
+    const mid=(lo+hi)/2;
+    if(cyclingCrankPower(mid,segment,bike)<target)lo=mid;
+    else hi=mid;
+  }
+  return (lo+hi)/2;
+}
+
 export function calculateScenario(raw: RaceScenarioInput, asOf: Date = new Date()): RaceScenarioResult {
   const parsed=parseRaceScenarioInput(raw,asOf);
   if(!parsed.ok)throw new Error(`Invalid race scenario: ${parsed.errors.join('; ')}`);
@@ -219,11 +231,8 @@ export function calculateScenario(raw: RaceScenarioInput, asOf: Date = new Date(
     } else {
       const bike=leg.bike!;
       for(const s of segments){
-        // On the positive-power branch, the root after any negative-power/coasting region is unique.
-        let lo=0,hi=40;
-        if(cyclingCrankPower(hi,s,bike)<target){missingInputs.push('Selected power/conditions exceed the bounded 40 m/s solver; revise assumptions');return result;}
-        for(let i=0;i<80;i++){const mid=(lo+hi)/2;if(cyclingCrankPower(mid,s,bike)<target)lo=mid;else hi=mid;}
-        let speed=(lo+hi)/2;
+        let speed=cyclingSpeed(target,s,bike);
+        if(speed===null){missingInputs.push('Selected power/conditions exceed the bounded 40 m/s solver; revise assumptions');return result;}
         if(s.speedCapMps!==null)speed=Math.min(speed,s.speedCapMps);
         // A user-selected time multiplier changes speed; recompute work consistently at the resulting speed.
         speed/=leg.timeMultiplier;
