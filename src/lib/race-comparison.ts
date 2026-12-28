@@ -63,6 +63,8 @@ export interface ComparisonOptions {
   current?: { along: number; cross: number };
   bikeW?: number;
   cda?: number;
+  crr?: number;
+  density?: number;
   wbgt?: number;
   brickPct?: number;
   desiredMps?: number;
@@ -183,6 +185,13 @@ export function compareCourse(
           if (!leg.bike || leg.timeMultiplier !== 1) throw Error("Bike setup");
           const bike = {
             ...leg.bike,
+            crr: bounded(opt.crr ?? leg.bike.crr, 0.0001, 0.1, "Crr"),
+            airDensityKgM3: bounded(
+              opt.density ?? leg.bike.airDensityKgM3,
+              0.3,
+              1.6,
+              "Air density",
+            ),
             cdaM2: bounded(opt.cda ?? leg.bike.cdaM2, 0.05, 2, "CdA"),
           };
           const target =
