@@ -74,7 +74,7 @@ export function RaceComparison({
       ...(k === "front" || k === "rear"
         ? { crr: "" }
         : k === "shoes"
-          ? { pace: "" }
+          ? { pace: "", pairs: "", watts: "" }
           : {}),
     });
   }

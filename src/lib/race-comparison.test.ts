@@ -327,6 +327,8 @@ test("local edits reject unsupported units, conflicting edits and unrelated legs
   });
   assert.deepEqual(dialogEdit("Zapatillas A", sports, true).patch, {
     shoes: "A",
+    pairs: "",
+    watts: "",
     pace: "",
   });
   assert.equal(dialogEdit("Run 50 g/h", sports).patch.runFuel, "50");
@@ -343,4 +345,19 @@ test("humidity changes density only with complete pressure and temperature; meas
     compareCourse(race(), { t1: 30, crr: 0.008 }).seconds >
       compareCourse(race(), { t1: 30, crr: 0.003 }).seconds,
   );
+});
+
+test("replay prioritizes the most recent exact match on an earlier day", () => {
+  const rows = [320, 317, 319, 310].map((seconds, i) => ({
+    watts: 250,
+    meters: 1000,
+    seconds,
+    date: "2026-10-0" + (i + 1),
+  }));
+  const r = replayTraining(rows);
+  assert.deepEqual(
+    r.rows.map((x) => x.linear),
+    [null, 3, -2, 9],
+  );
+  assert.equal(r.paired, 1);
 });

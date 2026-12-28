@@ -381,6 +381,7 @@ export function replayTraining(
     const older = data
       .filter((y) => y.date < x.date)
       .sort((a, b) => b.date.localeCompare(a.date));
+    const exact = older.find((y) => y.watts === x.watts);
     const lower = older
       .filter((y) => y.watts < x.watts)
       .sort((a, b) => b.watts - a.watts)[0];
@@ -388,8 +389,9 @@ export function replayTraining(
       .filter((y) => y.watts > x.watts)
       .sort((a, b) => a.watts - b.watts)[0];
     const delta = (pace: number) => (pace * x.meters) / 1000 - x.seconds;
-    const linear =
-      lower && upper && lower.secKm > upper.secKm
+    const linear = exact
+      ? delta(exact.secKm)
+      : lower && upper && lower.secKm > upper.secKm
         ? delta(paceAtPower([lower, upper], x.watts))
         : null;
     const median =

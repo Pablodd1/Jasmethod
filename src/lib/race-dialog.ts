@@ -118,10 +118,10 @@ export function dialogEdit(
   );
   if (shoes)
     return edit(
-      { shoes: shoes[1], pace: "" },
+      { shoes: shoes[1], pace: "", pairs: "", watts: "" },
       say(
-        "Shoe noted. Cleared the pace override. Enter a tested pace at equal effort to compare.",
-        "Anoté el calzado y quité el ajuste de ritmo. Usa un ritmo medido al mismo esfuerzo.",
+        "Shoe noted. Cleared pace and power pairs. Enter a tested pace at equal effort to compare.",
+        "Anoté el calzado y quité el ritmo y los pares de potencia. Usa un ritmo medido al mismo esfuerzo.",
       ),
       "run",
     );
