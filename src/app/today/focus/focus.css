@@ -70,6 +70,9 @@
   padding-top: 30px;
   padding-bottom: 112px;
 }
+.focus-app :is(h1, h2, h3) {
+  font-family: inherit;
+}
 .focus-app h1 {
   font-size: clamp(30px, 4vw, 42px);
   letter-spacing: -1.6px;

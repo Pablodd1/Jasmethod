@@ -79,6 +79,11 @@ async function run(record) {
         return r.fulfill({ json: {} });
       });
       await page.goto("http://127.0.0.1:3181/today/focus");
+      await page.evaluate(async () => {
+        const art = new Image();
+        art.src = "/focus-coast.svg";
+        await art.decode();
+      });
       const btn = (name) => page.getByRole("button", { name, exact: true });
       const fit = async () =>
         assert(
@@ -121,7 +126,7 @@ async function run(record) {
         denied = true;
         await btn(es ? "Hoy" : "Today").click();
         await btn(es ? "Actualizar" : "Refresh").click();
-        await page.getByRole("alert").waitFor();
+        await page.locator("main").getByRole("alert").waitFor();
         assert.equal(
           await btn(es ? "Iniciar temporizador" : "Start timer").count(),
           0,
