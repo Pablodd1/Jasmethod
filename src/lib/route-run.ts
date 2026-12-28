@@ -130,7 +130,7 @@ export function planRun(input: Input) {
   const reps = meters(input.reps, 20),
     pace = numberIn(input.pace, 120, 1200);
   const wind = input.wind == null ? null : numberIn(input.wind, 0, 100);
-  const from = wind === null ? 0 : numberIn(input.from, 0, 360);
+  const from = wind === null || wind === 0 ? 0 : numberIn(input.from, 0, 360);
   const step = (name: string, phase: string, m: number) => ({ name, phase, m });
   const steps = [
     step("Warm up", "warmup", meters(input.warm)),
