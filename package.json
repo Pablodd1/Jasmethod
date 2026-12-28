@@ -32,6 +32,8 @@
     "@garmin/fitsdk": "21.214.0",
     "@prisma/client": "^5.22.0",
     "@resvg/resvg-js": "^2.6.2",
+    "@turf/bearing": "^7.2.0",
+    "@turf/distance": "^7.2.0",
     "bcryptjs": "^2.4.3",
     "date-fns": "^3.6.0",
     "date-fns-tz": "^3.2.0",

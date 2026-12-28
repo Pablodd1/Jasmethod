@@ -1,3 +1,4 @@
+import { bearing } from "@turf/bearing";
 import { XMLParser, XMLValidator } from "fast-xml-parser";
 
 import { MAX_UPLOAD_BYTES } from "./upload-limits";
@@ -8,6 +9,7 @@ export interface RaceCoursePoint {
   elevationM: number | null; segmentIndex: number;
 }
 export interface RaceCourseSegment {
+  bearingDeg?: number;
   startDistanceM: number; endDistanceM: number; distanceM: number;
   elevationChangeM: number | null; gradePct: number | null; trackSegmentIndex: number;
 }
@@ -77,7 +79,7 @@ export function parseRaceCourseGpx(xml: string): RaceCourseResult {
           const delta = previous.elevationM !== null && point.elevationM !== null ? point.elevationM - previous.elevationM : null;
           const start = distanceM; distanceM += d;
           if (delta !== null) { coveredM += d; ascent += Math.max(0, delta); descent += Math.max(0, -delta); }
-          segments.push({ startDistanceM: start, endDistanceM: distanceM, distanceM: d, elevationChangeM: delta, gradePct: delta === null ? null : 100 * delta / d, trackSegmentIndex: index });
+          segments.push({ bearingDeg: (bearing([previous.longitude, previous.latitude], [point.longitude, point.latitude]) + 360) % 360, startDistanceM: start, endDistanceM: distanceM, distanceM: d, elevationChangeM: delta, gradePct: delta === null ? null : 100 * delta / d, trackSegmentIndex: index });
         }
       }
       point.distanceM = distanceM;
