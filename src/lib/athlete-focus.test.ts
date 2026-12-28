@@ -89,3 +89,34 @@ test("timer uses elapsed time across delayed renders", () => {
   assert.equal(clock(3690), "1:01:30");
   assert.equal(timed([]), false);
 });
+test("verified short review authorizes only that ready session, never another or a hold", () => {
+  const review = {
+    ...data,
+    sessions: [session, { ...session, id: "other" }],
+    recovery: {
+      mode: "training",
+      safetyStatus: "unknown",
+      reviewedSessionId: session.id,
+    },
+  };
+  const result = nativeView(review, id, day, false);
+  assert.deepEqual(
+    result.sessions.map((w) => w.canTime),
+    [true, false],
+  );
+  assert.equal(result.notice, "");
+  for (const change of [
+    { mode: "hold" },
+    { safetyStatus: "urgent" },
+    { reviewedSessionId: "stale" },
+  ]) {
+    assert.ok(
+      nativeView(
+        { ...review, recovery: { ...review.recovery, ...change } },
+        id,
+        day,
+        false,
+      ).sessions.every((w) => !w.canTime),
+    );
+  }
+});

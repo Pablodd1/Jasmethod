@@ -92,10 +92,17 @@ export function nativeView(
   )
     throw Error("Unverified day");
   const recovery = value.recovery;
+  const scoped =
+    recovery?.safetyStatus === "unknown" &&
+    typeof recovery.reviewedSessionId === "string" &&
+    value.sessions.some(
+      (w: { id: string; verdict: string }) =>
+        w.id === recovery.reviewedSessionId && w.verdict === "ready",
+    );
   const hold =
     !!value.eventToday ||
     !["training", "easy-day"].includes(recovery?.mode) ||
-    recovery?.safetyStatus !== "clear";
+    (recovery?.safetyStatus !== "clear" && !scoped);
   const sessions: FocusSession[] = value.sessions.map(
     (w: Record<string, any>) => {
       const steps: Interval[] = w.prescription.steps.map(
@@ -123,6 +130,7 @@ export function nativeView(
       const done = !!(w.completed || w.feedbackStatus || w.matchedPlanId);
       const review =
         hold ||
+        (scoped && recovery.reviewedSessionId !== w.id) ||
         w.verdict !== "ready" ||
         !w.revision ||
         !!recovery?.recoveryNeedsReview;
