@@ -13,7 +13,10 @@ import {
   type FocusSession,
 } from "@/lib/athlete-focus";
 import { readTrainingJson } from "@/components/daily-training/training-read";
+import dynamic from "next/dynamic";
 import "./focus.css";
+
+const IntervalPanel = dynamic(()=>import("./interval-panel").then(m=>m.IntervalPanel));
 
 export default function Focus() {
   const { user } = useAuth();
@@ -272,6 +275,8 @@ function Home({ user }: { user: Athlete }) {
                             ))}
                           </ol>
                         </details>
+                        {bridge && process.env.NEXT_PUBLIC_INTERVAL_REVIEW === "true" &&
+                          <IntervalPanel key={day+w.id+w.revision} steps={w.steps} es={es} today={day}/>}
                       </>
                     )}
                     {w.note && (

@@ -1,7 +1,8 @@
 import { teamResults } from "./nolio-team-gate";
 import { sessionEnergy } from "./workout-energy";
 import { dateKey, localDate } from "./dates";
-import { remoteId } from "./nolio-contract";
+import { recoveryMode, type Segment } from "./interval-review";
+import { meters, seconds, remoteId } from "./nolio-contract";
 import { nolioAuthorization, nolioRequest } from "./nolio-client";
 
 export function onBridge(id: string) {
@@ -69,7 +70,12 @@ function prescription(r: Row, sport: string,user:Athlete) {
     if(!s.duration && !s.distance) return {phase:"note",seconds:0,text:String(s.comment)};
     const duration = [measure(s.duration),measure(s.distance)].filter(Boolean).join(" + ");
     const targets = (s.targets ?? []).map(target).join(" / ");
-    return { phase: String(s.intensity ?? ""), timed: !s.lap_advance && !s.distance && s.duration?.unit === "s", seconds: s.duration?.unit === "s" ? Number(s.duration.value) : 0,
+    const role = s.intensity === "work" ? "work" : s.intensity === "rest" || s.intensity === "recovery" ? "recovery" : null;
+    const segment: Segment | undefined = role ? {
+      sport, role, seconds: seconds(s.duration), meters: meters(s.distance), target: targets || null,
+      ...(role === "recovery" && {mode: recoveryMode(sport,String(s.comment ?? ""))}),
+    } : undefined;
+    return { segment, phase: String(s.intensity ?? ""), timed: !s.lap_advance && !s.distance && s.duration?.unit === "s", seconds: s.duration?.unit === "s" ? Number(s.duration.value) : 0,
       text: [s.intensity, duration, targets, s.lap_advance && "LAP", s.comment].filter(Boolean).join(" · ") };
   });
   const links = Array.from(new Set(Array.from(String(r.description_html ?? "").matchAll(/src=["'](https:\/\/(?:www\.youtube(?:-nocookie)?\.com|player\.vimeo\.com)\/[^"'<>\s]+)["']/gi),m=>m[1])));

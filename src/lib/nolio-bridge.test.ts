@@ -192,3 +192,17 @@ test("calendar results use an exact read-only grant distinct from the original c
     }
   } finally {globalThis.fetch=original;}
 });
+
+test("recovery metadata preserves distances, zones, explicit movement and LAP without rewriting the step",async()=>{
+  const {state,read}=fixture();
+  Object.assign(state.detail.workout[0],{intensity:"work",distance:{value:0.8,unit:"km"}});
+  Object.assign(state.detail.workout[1],{comment:"easy jog or standing rest",targets:[{type:"zone",stream:"heartrate",zone:1,resolved:{high:130,unit:"bpm"}}]});
+  const original=JSON.stringify(state.detail);
+  const [card]=await read();
+  assert.equal(card.steps[0].segment?.meters,800);
+  assert.equal(card.steps[1].segment?.role,"recovery");
+  assert.equal(card.steps[1].segment?.seconds,90);
+  assert.match(card.steps[1].segment?.target??"",/130 bpm/);
+  assert.equal(card.steps[1].timed,false);
+  assert.equal(JSON.stringify(state.detail),original);
+});
