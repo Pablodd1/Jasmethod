@@ -1,3 +1,4 @@
+import { onBridge } from "./nolio-bridge";
 import { prisma } from "./db";
 import { dayBounds, dateKey, addDaysKey } from "./dates";
 import { readPlanningSetup } from "./planning-setup-store";
@@ -6,6 +7,8 @@ import { provisionalWorkoutPrescription } from "./adaptive";
 
 /** Explicit mutation only. Never add work over a plan, rest/event day or actual activity. */
 export async function ensureStarterWorkout(userId:string,actorId=userId) {
+  // The external calendar can contain a workout even when the local table is empty.
+  if(onBridge(userId)) return {created:false,workoutId:null};
   return prisma.$transaction(async tx=>{
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${userId}))`;
     const user=await tx.user.findUnique({where:{id:userId},include:{profile:true}});

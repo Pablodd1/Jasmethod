@@ -50,3 +50,11 @@ test("starter schedules honor no-fixed-rest preference while preserving default 
     (prisma as any).$transaction = original;
   }
 });
+
+test("Nolio remains authoritative even when the local starter store is empty",async()=>{
+  const prev=process.env;
+  try{
+    process.env={...prev,JMM_NOLIO_BRIDGE_IDS:"first, fixture"};
+    assert.deepEqual(await ensureStarterWorkout("fixture","coach"),{created:false,workoutId:null});
+  }finally{process.env=prev;}
+});
