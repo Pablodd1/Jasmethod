@@ -1,4 +1,4 @@
-import { calendarOwner,calendarPilot,calendarScope } from "./nolio-team-gate";
+import { calendarOwner,calendarPilot,calendarScope,teamResults } from "./nolio-team-gate";
 import { ApiError } from "./access";
 import { prisma } from "./db";
 import { decryptSecret, encryptSecret } from "./crypto";
@@ -14,7 +14,8 @@ export async function nolioAuthorization(userId: string) {
       if (!link?.tokenEnc || !link.externalRef || link.status !== "connected")
         throw new ApiError("Connect your Nolio account first.", 409);
       const pilot=calendarPilot(userId);
-      if((process.env.JMM_NOLIO_PRODUCTION_OWNER && process.env.JMM_NOLIO_BRIDGE_IDS === userId && !pilot) || (pilot && (link.externalRef!==calendarOwner() || !calendarScope(link.scope))))
+      const results=teamResults(userId) && calendarScope(link.scope,true);
+      if((process.env.JMM_NOLIO_PRODUCTION_OWNER && process.env.JMM_NOLIO_BRIDGE_IDS === userId && !pilot) || (pilot && (link.externalRef!==calendarOwner() || !calendarScope(link.scope,results))))
         throw new ApiError("Check calendar owner and permissions.",403);
       if (link.expiresAt && link.expiresAt.getTime() > Date.now() + 60000)
         return { token: decryptSecret(link.tokenEnc), owner: link.externalRef, scope:link.scope, publishing:link.nolioPublishing };
@@ -41,7 +42,7 @@ export async function nolioAuthorization(userId: string) {
         );
       const next = await response.json();
       if (
-        (pilot && next.scope!==undefined && !calendarScope(next.scope)) ||
+        (pilot && next.scope!==undefined && !calendarScope(next.scope,results)) ||
         typeof next.access_token !== "string" || !next.access_token ||
         !Number.isFinite(next.expires_in) ||
         next.expires_in <= 0

@@ -1,4 +1,4 @@
-import { calendarPilot, calendarProvider } from "@/lib/nolio-team-gate";
+import { calendarPilot, calendarProvider, resultsProvider, teamResults } from "@/lib/nolio-team-gate";
 import { connectCalendar } from "@/lib/nolio-team-calendar";
 import { ApiError } from "@/lib/access";
 import { getCurrentUser } from "@/lib/auth";
@@ -28,13 +28,15 @@ export async function GET(req: Request) {
     if (!user) return reply({ error: "Sign in to JMM first." }, 401);
     const now = new Date();
     if(calendarPilot(user.id)){
-      const planned = await prisma.oAuthTransaction.updateMany({
-        where:{state,userId:user.id,provider:calendarProvider,usedAt:null,expiresAt:{gt:now}},
-        data:{usedAt:now}
-      });
-      if(planned.count===1){
-        await connectCalendar(user.id,state,code);
-        return Response.redirect(new URL("/today",cfg.redirectUri),303);
+      for (const provider of teamResults(user.id) ? [calendarProvider,resultsProvider] : [calendarProvider]) {
+        const planned = await prisma.oAuthTransaction.updateMany({
+          where:{state,userId:user.id,provider,usedAt:null,expiresAt:{gt:now}},
+          data:{usedAt:now}
+        });
+        if(planned.count===1){
+          await connectCalendar(user.id,state,code,provider===resultsProvider);
+          return Response.redirect(new URL("/today/focus",cfg.redirectUri),303);
+        }
       }
     }
     if(process.env.VERCEL_ENV !== "preview") return reply({error:"Invalid calendar authorization."},403);

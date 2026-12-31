@@ -19,6 +19,14 @@ export function calendarPilot(id: string) {
     !process.env.NOLIO_CLIENT_ID && process.env.ENABLE_NOLIO_RESULTS !== "true";
 }
 
-export function calendarScope(scope:unknown) {
-  return typeof scope === "string" && scope.trim().split(/\s+/).sort().join(" ") === "planned:read settings:read";
+export const resultsProvider = "nolio-team-calendar-results";
+export const plannedScope = "planned:read settings:read";
+export const resultsScope = "planned:read real:read settings:read";
+
+export function teamResults(id: string) {
+  return calendarPilot(id) && process.env.JMM_NOLIO_TEAM_RESULTS === "true";
+}
+
+export function calendarScope(scope:unknown, results=false) {
+  return typeof scope === "string" && scope.trim().split(/\s+/).sort().join(" ") === (results ? resultsScope : plannedScope);
 }

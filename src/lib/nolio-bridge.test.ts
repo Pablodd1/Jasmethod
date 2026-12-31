@@ -1,7 +1,7 @@
 import { nolioAuthUrl, nolioExchange } from "./nolio-oauth";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { bridgeDay } from "./nolio-bridge";
+import { bridgeDay, bridgeSnapshot } from "./nolio-bridge";
 import { bridgeWindow, deliverBridge, digestContent } from "./nolio-digest";
 
 const user = {id:"fixture",timezone:"America/New_York",language:"es"};
@@ -17,7 +17,7 @@ function fixture(zone=user.timezone) {
   const api = {auth:async()=>auth,read:async(_:string,path:string)=>{
     if(path.startsWith("real/")){
       state.actualReads++;
-      return {has_more:false,data:[{user:"owner",date_start:state.detail.date_start,planned:row.id,source:"garmin",restriction:state.restricted,duration:{value:120,unit:"s"}}]};
+      return {has_more:false,data:[{id:"trn_1",user:"owner",date_start:state.detail.date_start,planned:row.id,source:"garmin",restriction:state.restricted,duration:{value:120,unit:"s"}}]};
     }
     if(path==="me/") return {id:"owner",timezone:zone};
     if(path.startsWith("settings/")) return {has_more:false,data:[{name:"Carrera",sport:"run"}]};
@@ -26,7 +26,7 @@ function fixture(zone=user.timezone) {
     assert.match(path,/^planned\/trainings\/ptrn_42\//);
     return state.detail;
   }};
-  return {state,read:(d=day)=>bridgeDay(user,d,api),review:()=>bridgeDay(user,state.detail.date_start,api,true),
+  return {state,api,read:(d=day)=>bridgeDay(user,d,api),review:()=>bridgeDay(user,state.detail.date_start,api,true),
     calendar:()=>bridgeDay(user,day,api,true,{calendarView:true})};
 }
 test("calendar keeps both floating dayparts in order without relaxing delivery checks",async()=>{
@@ -141,4 +141,68 @@ test("synthetic calendar to email, escaped steps, doubles, ambiguous send and ch
   assert.equal(await deliverBridge(input,store,()=>read()),"unknown");
   assert.equal(await deliverBridge(input,store,()=>read()),"duplicate");
   assert.equal(calls,1);
+});
+
+test("team results require owner consent, preserve unmatched runs and reject duplicate evidence",async()=>{
+  const prev=process.env;
+  try {
+    process.env={...prev,VERCEL_ENV:"preview",TOKEN_ENCRYPTION_KEY:"fixture",JMM_NOLIO_PREVIEW_OWNER:"usr_fixture",
+      JMM_NOLIO_BRIDGE_IDS:user.id,NOLIO_CLIENT_ID:"",ENABLE_NOLIO_RESULTS:"false",JMM_NOLIO_TEAM_RESULTS:"true"};
+    const {state,api}=fixture();
+    const date=state.detail.date_start="2020-01-09";
+    const snapshot=()=>bridgeSnapshot(user,date,api,true);
+    assert.equal((await snapshot()).review.status,"consent");
+    assert.equal(state.actualReads,0);
+    state.auth.scope+=" real:read";
+    const read=api.read;
+    let duplicate=false;
+    api.read=async(token,path)=>{
+      const page=await read(token,path);
+      if(!("data" in page) || !Array.isArray(page.data))return page;
+      if(path.startsWith("real/")){
+        Object.assign(page.data[0],{planned:null});
+        if(duplicate)Object.assign(page,{data:[...page.data,...page.data]});
+      }
+      return page;
+    };
+    const check=await snapshot();
+    assert.equal(check.sessions[0].actual,undefined);
+    assert.deepEqual(check.review.separate,["Garmin · 2:00 min"]);
+    state.rows=[];
+    assert.equal((await snapshot()).review.separate.length,1);
+    duplicate=true;
+    assert.deepEqual((await snapshot()).review,{status:"unavailable",separate:[]});
+    process.env.JMM_NOLIO_BRIDGE_IDS="other";
+    assert.equal((await snapshot()).review.status,"off");
+  } finally {process.env=prev;}
+});
+
+test("calendar results use an exact read-only grant distinct from the original calendar", async()=>{
+  const cfg={clientId:"fixture",clientSecret:"fixture",redirectUri:"https://example.invalid/callback"};
+  const scopes=(results:boolean)=>new URL(nolioAuthUrl(cfg,"state",true,results)).searchParams.get("scope");
+  assert.equal(scopes(false),"planned:read settings:read");
+  assert.equal(scopes(true),"planned:read real:read settings:read");
+  const original=globalThis.fetch;
+  try {
+    for(const scope of [scopes(false),scopes(true)+" planned:write",scopes(true)+" metrics:read",scopes(true)]){
+      globalThis.fetch=async url=>Response.json(String(url).endsWith("/me/")?{id:"usr_fixture"}:{access_token:"fixture",scope});
+      const exchange=nolioExchange(cfg,"code","state",true,true);
+      if(scope===scopes(true)) assert.equal((await exchange).athlete.id,"usr_fixture");
+      else await assert.rejects(exchange,/permissions/);
+    }
+  } finally {globalThis.fetch=original;}
+});
+
+test("recovery metadata preserves distances, zones, explicit movement and LAP without rewriting the step",async()=>{
+  const {state,read}=fixture();
+  Object.assign(state.detail.workout[0],{intensity:"work",distance:{value:0.8,unit:"km"}});
+  Object.assign(state.detail.workout[1],{comment:"easy jog or standing rest",targets:[{type:"zone",stream:"heartrate",zone:1,resolved:{high:130,unit:"bpm"}}]});
+  const original=JSON.stringify(state.detail);
+  const [card]=await read();
+  assert.equal(card.steps[0].segment?.meters,800);
+  assert.equal(card.steps[1].segment?.role,"recovery");
+  assert.equal(card.steps[1].segment?.seconds,90);
+  assert.match(card.steps[1].segment?.target??"",/130 bpm/);
+  assert.equal(card.steps[1].timed,false);
+  assert.equal(JSON.stringify(state.detail),original);
 });

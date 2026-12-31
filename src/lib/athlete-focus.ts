@@ -1,7 +1,8 @@
+import type { Segment } from "./interval-review";
 import type { BridgeWorkout } from "./nolio-bridge";
 import { isTodayTrainingResponse } from "../components/daily-training/training-read";
 
-export type Interval = { label: string; seconds: number; phase: string };
+export type Interval = { segment?: Segment; label: string; seconds: number; phase: string };
 export type FocusSession = {
   id: string;
   revision: string;
@@ -61,6 +62,7 @@ export function bridgeView(
       if (typeof s.text !== "string" || typeof s.phase !== "string")
         throw Error("Invalid step");
       return {
+        segment: s.segment,
         label: s.text,
         seconds: s.timed === true ? s.seconds : 0,
         phase: s.phase,

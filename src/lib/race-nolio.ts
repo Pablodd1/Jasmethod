@@ -1,3 +1,4 @@
+import { teamResults } from "./nolio-team-gate";
 import { meters, seconds } from "./nolio-contract";
 import { dateKey, localDate, addDaysKey } from "./dates";
 import { ApiError } from "./access";
@@ -15,8 +16,8 @@ export async function raceGarmin(
   api = { auth: nolioAuthorization, read: nolioRequest },
 ) {
   if (
-    process.env.ENABLE_NOLIO_RESULTS !== "true" ||
-    !process.env.NOLIO_WEBHOOK_SECRET ||
+    (!teamResults(userId) && (process.env.ENABLE_NOLIO_RESULTS !== "true" ||
+    !process.env.NOLIO_WEBHOOK_SECRET)) ||
     !process.env.TOKEN_ENCRYPTION_KEY
   )
     throw new ApiError("Nolio results are disabled.", 409);

@@ -13,7 +13,10 @@ import {
   type FocusSession,
 } from "@/lib/athlete-focus";
 import { readTrainingJson } from "@/components/daily-training/training-read";
+import dynamic from "next/dynamic";
 import "./focus.css";
+
+const IntervalPanel = dynamic(()=>import("./interval-panel").then(m=>m.IntervalPanel));
 
 export default function Focus() {
   const { user } = useAuth();
@@ -44,6 +47,7 @@ function Home({ user }: { user: Athlete }) {
   const [attempt, retry] = useState(0),
     [choice, choose] = useState("");
   const [data, set] = useState<{
+    review?: {status:string;separate:string[]};
     sessions: FocusSession[];
     notice: string;
   } | null>(null);
@@ -67,7 +71,7 @@ function Home({ user }: { user: Athlete }) {
           },
         );
         const next = bridge
-          ? { sessions: bridgeView(value, user.id, day), notice: "" }
+          ? { sessions: bridgeView(value, user.id, day), notice: "", review: (value as {review?: NonNullable<typeof data>["review"]}).review }
           : nativeView(value, user.id, day, es);
         if (!abort.signal.aborted) {
           set(next);
@@ -199,6 +203,16 @@ function Home({ user }: { user: Athlete }) {
                   </label>
                 )}
                 {data.notice && <p role="status">{data.notice}</p>}
+                {data.review?.status === "consent" && <Link href="/connectors/nolio-team">
+                  {t("Connect completed workouts (optional)", "Conectar actividades completadas (opcional)")}
+                </Link>}
+                {data.review?.status === "unavailable" && <p role="status">
+                  {t("Completed activities unavailable. Check connection and time zone.", "Actividades completadas no disponibles. Revisa la conexión y la zona horaria.")}
+                </p>}
+                {data.review?.status === "verified" && data.review.separate.length > 0 && <aside>
+                  <strong>{t("Completed separately · no confirmed plan match", "Completado por separado · sin vínculo confirmado con el plan")}</strong>
+                  {data.review.separate.map((summary,i)=><p key={i}>{summary}</p>)}
+                </aside>}
                 <section className="fx-hero">
                   <div>
                     <b>{w?.result || t("Today", "Hoy")}</b>
@@ -261,6 +275,8 @@ function Home({ user }: { user: Athlete }) {
                             ))}
                           </ol>
                         </details>
+                        {bridge && process.env.NEXT_PUBLIC_INTERVAL_REVIEW === "true" &&
+                          <IntervalPanel key={day+w.id+w.revision} steps={w.steps} es={es} today={day}/>}
                       </>
                     )}
                     {w.note && (

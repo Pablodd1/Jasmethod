@@ -1,6 +1,8 @@
+import { teamResults } from "./nolio-team-gate";
 import { sessionEnergy } from "./workout-energy";
 import { dateKey, localDate } from "./dates";
-import { remoteId } from "./nolio-contract";
+import { recoveryMode, type Segment } from "./interval-review";
+import { meters, seconds, remoteId } from "./nolio-contract";
 import { nolioAuthorization, nolioRequest } from "./nolio-client";
 
 export function onBridge(id: string) {
@@ -68,7 +70,12 @@ function prescription(r: Row, sport: string,user:Athlete) {
     if(!s.duration && !s.distance) return {phase:"note",seconds:0,text:String(s.comment)};
     const duration = [measure(s.duration),measure(s.distance)].filter(Boolean).join(" + ");
     const targets = (s.targets ?? []).map(target).join(" / ");
-    return { phase: String(s.intensity ?? ""), timed: !s.lap_advance && !s.distance && s.duration?.unit === "s", seconds: s.duration?.unit === "s" ? Number(s.duration.value) : 0,
+    const role = s.intensity === "work" ? "work" : s.intensity === "rest" || s.intensity === "recovery" ? "recovery" : null;
+    const segment: Segment | undefined = role ? {
+      sport, role, seconds: seconds(s.duration), meters: meters(s.distance), target: targets || null,
+      ...(role === "recovery" && {mode: recoveryMode(sport,String(s.comment ?? ""))}),
+    } : undefined;
+    return { segment, phase: String(s.intensity ?? ""), timed: !s.lap_advance && !s.distance && s.duration?.unit === "s", seconds: s.duration?.unit === "s" ? Number(s.duration.value) : 0,
       text: [s.intensity, duration, targets, s.lap_advance && "LAP", s.comment].filter(Boolean).join(" · ") };
   });
   const links = Array.from(new Set(Array.from(String(r.description_html ?? "").matchAll(/src=["'](https:\/\/(?:www\.youtube(?:-nocookie)?\.com|player\.vimeo\.com)\/[^"'<>\s]+)["']/gi),m=>m[1])));
@@ -80,7 +87,11 @@ function prescription(r: Row, sport: string,user:Athlete) {
 export type BridgeWorkout = ReturnType<typeof prescription> & { actual?: string };
 
 // Replace the entire day atomically on refresh. No local plan, history or provider record is mutated.
-export async function bridgeDay(user: Athlete, day: string, api = {auth:nolioAuthorization, read:nolioRequest},
+export async function bridgeDay(...args: Parameters<typeof bridgeSnapshot>) {
+  return (await bridgeSnapshot(...args)).sessions;
+}
+
+export async function bridgeSnapshot(user: Athlete, day: string, api = {auth:nolioAuthorization, read:nolioRequest},
   includeResults=false, {calendarView=false} = {}) {
   requireMatch(/^\d{4}-\d\d-\d\d$/.test(day) && dateKey(localDate(day,user.timezone),user.timezone) === day);
   const {token,owner,scope} = await api.auth(user.id);
@@ -123,25 +134,38 @@ export async function bridgeDay(user: Athlete, day: string, api = {auth:nolioAut
         order.set(id, dayparts.indexOf(r.moment));
       result.push(prescription(r,sport,user));
     }
-    if(sameZone && includeResults && process.env.ENABLE_NOLIO_RESULTS==="true" && scope.split(/\s+/).includes("real:read") &&
-       day<=dateKey(new Date(),user.timezone)){
-      // No inferred pairing by date or title. A restricted or ambiguous result is never analyzed.
-      const page=await read("real/trainings/?date_from="+day+"&date_to="+day+"&limit=100").catch(()=>null);
-      if(page?.has_more===false && Array.isArray(page.data)){
-        for(const session of result){
-          const rows=page.data.filter((r:Row)=>r.user===owner && r.date_start===day && r.planned===session.id);
-          if(rows.length!==1 || rows[0].restriction || rows[0].source!=="garmin") continue;
-          const r=rows[0];
-          const time=r.total_duration??r.duration, distance=r.total_distance??r.distance;
-          if(time?.unit!=="s" || !Number.isFinite(time.value) || time.value<=0) continue;
-          session.actual=["Garmin",measure(time),distance && ["km","m"].includes(distance.unit) &&
-            Number.isFinite(distance.value) && measure(distance)].filter(Boolean).join(" · ");
-        }
+  }
+  const review = { status: "off" as "consent" | "off" | "unavailable" | "verified", separate: [] as string[] };
+  if(includeResults && teamResults(user.id) && !scope.split(/\s+/).includes("real:read")) review.status="consent";
+  if(includeResults && day<=dateKey(new Date(),user.timezone) &&
+    (teamResults(user.id) || process.env.ENABLE_NOLIO_RESULTS==="true") &&
+    scope.split(/\s+/).includes("real:read")){
+    review.status="unavailable";
+    // Activities without a provider link must never complete a same-day plan.
+    const page = sameZone ? await read("real/trainings/?date_from="+day+"&date_to="+day+"&limit=100&fields=id,user,date_start,source,restriction,planned,total_duration,total_distance,duration,distance").catch(()=>null) : null;
+    const ids = new Set<string>();
+    if(page?.has_more===false && Array.isArray(page.data) && page.data.every((r:Row)=>{
+      if(r?.user!==owner || r.date_start!==day || typeof r.id!=="string" ||
+        !/^trn_[A-Za-z0-9]+$/.test(r.id) || ids.has(r.id)) return false;
+      ids.add(r.id);
+      return true;
+    })){
+      review.status="verified";
+      for(const r of page.data){
+        if((r.restriction!=null && r.restriction!==false) || r.source!=="garmin") continue;
+        const time=r.total_duration??r.duration, distance=r.total_distance??r.distance;
+        if(time?.unit!=="s" || !Number.isFinite(time.value) || time.value<=0) continue;
+        const summary=["Garmin",measure(time),distance && ["km","m"].includes(distance.unit) &&
+          Number.isFinite(distance.value) && distance.value>0 && measure(distance)].filter(Boolean).join(" · ");
+        const session=result.find(s=>s.id===r.planned);
+        if(session && page.data.filter((x:Row)=>x.planned===session.id).length===1)
+          session.actual=summary;
+        else review.separate.push(summary);
       }
     }
-    requireMatch(JSON.stringify(before) === JSON.stringify(await list()));
   }
+  requireMatch(JSON.stringify(before) === JSON.stringify(await list()));
   const current = await api.auth(user.id);
   requireMatch(current.owner === owner && current.scope === scope);
-  return result.sort((a,b)=>(order.get(a.id) ?? -1) - (order.get(b.id) ?? -1) || a.header.localeCompare(b.header));
+  return { review, sessions: result.sort((a,b)=>(order.get(a.id) ?? -1) - (order.get(b.id) ?? -1) || a.header.localeCompare(b.header)) };
 }

@@ -28,13 +28,15 @@ async function run(record) {
         nolioBridge: bridge,
       };
       const day = new Date().toISOString().slice(0, 10);
-      const step = { phase: "work", timed: true, text: "Relaxed", seconds: 60 };
+      const segment = { sport: "Running", role: "work", seconds: 60, meters: null, target: "RPE 5" };
+      const step = { phase: "work", timed: true, text: "Relaxed", seconds: 60, segment };
       const session = {
         id: "one",
         name: "Timed run",
         header: "Run",
         revision: "1",
-        steps: [step, { ...step, phase: "recovery", text: "Easy" }],
+        steps: [step, { ...step, phase: "recovery", text: "Easy",
+          segment: {...segment,role:"recovery",mode:"choice",target:"Z1"} }, step],
       };
       const saved = record || {
         title: "Recorded workout",
@@ -57,7 +59,8 @@ async function run(record) {
           return denied
             ? r.fulfill({ status: 503, body: "" })
             : r.fulfill({
-                json: { day, userId: user.id, sessions: [session] },
+                json: { day, userId: user.id, sessions: [session],
+                  review:{status:"verified",separate:["Garmin · 6:00 min"]} },
               });
         if (path === "/api/today")
           return r.fulfill({
@@ -101,6 +104,20 @@ async function run(record) {
         .waitFor();
       await fit();
       if (bridge) {
+        await page.getByText("Garmin · 6:00 min", {exact:true}).waitFor();
+        if(process.env.NEXT_PUBLIC_INTERVAL_REVIEW==="true"){
+          await page.getByText(es ? /Revisar intervalos/ : /Review intervals/).click();
+          await page.locator('select[name="intent"]').selectOption("quality");
+          for(const i of [0,1]){
+            await page.locator('input[name="day'+i+'"]').fill("2024-01-0"+(i+1));
+            await page.locator('input[name="hits'+i+'"]').fill("1");
+            await page.locator('input[name="rpe'+i+'"]').fill("7");
+            await page.locator('select[name="feedback'+i+'"]').selectOption("short");
+          }
+          await btn(es?"Comparar":"Compare").click();
+          await page.getByText(es?/Respeta toda la pausa/:/Keep the full recovery time/).waitFor();
+          await fit();
+        }
         await btn(es ? "Iniciar temporizador" : "Start timer").click();
         await btn(es ? "Pausa" : "Pause").click();
         await btn(es ? "Cerrar y borrar" : "Close and reset").click();
